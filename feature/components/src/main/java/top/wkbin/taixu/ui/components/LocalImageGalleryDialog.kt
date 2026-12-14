@@ -77,14 +77,8 @@ fun LocalImageGalleryDialog(
     val lightSystemBars = !isDark && chromeVisible
 
     Dialog(
-        onDismissRequest = {
-            when {
-                !contentVisible -> onDismiss()
-                // chrome 隐藏时返回键先唤回工具栏，再按一次才关闭
-                chromeVisible -> close()
-                else -> chromeVisible = true
-            }
-        },
+        // 返回键一次直接关闭，不做「先唤回工具栏」的两段式
+        onDismissRequest = { close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(color = Color.Transparent, modifier = Modifier.fillMaxSize()) {

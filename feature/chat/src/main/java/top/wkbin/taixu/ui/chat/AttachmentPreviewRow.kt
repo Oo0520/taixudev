@@ -63,11 +63,11 @@ fun AttachmentPreviewRow(
         modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        itemsIndexed(attachments, key = { _, item -> item.id }) { _, item ->
+        itemsIndexed(attachments, key = { _, item -> item.id }) { index, item ->
             val previewModel = remember(item.id, item.hostFilePath) { item.previewModel() }
-            // 索引标签只数图片：文档附件不占「图一/图二」的号
+            // 索引标签只数图片：文档附件不占号，重复图也按各自出现顺序计数
             val imageIndex = if (previewModel != null) {
-                previewModels.indexOfFirst { it == previewModel }
+                attachments.subList(0, index).count { it.previewModel() != null }
             } else {
                 -1
             }

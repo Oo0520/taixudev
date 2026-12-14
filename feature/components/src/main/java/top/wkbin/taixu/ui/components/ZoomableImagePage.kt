@@ -100,8 +100,10 @@ internal fun ZoomableImagePage(
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         // 超过 touchSlop 才接管拖动，避免轻微抖动抢走翻页手势
+                        // 超过 touchSlop 才接管拖动，并锁定本次手势方向（1=纵向下拉关闭，2=横向交给 pager）
                         var dragStarted = false
-                        var accumulated = 0f
+                        var dragAxis = 0
+                        var accumulatedOffset = Offset.Zero
                         var pointersStillPressed: Boolean
                         do {
                             val event = awaitPointerEvent()
@@ -112,8 +114,11 @@ internal fun ZoomableImagePage(
                             val isZooming = pressedPointers > 1 || abs(zoomChange - 1f) > 0.001f
                             var handled = false
                             if (!isZooming && !dragStarted) {
-                                accumulated += panChange.getDistance()
-                                if (accumulated > viewConfiguration.touchSlop) dragStarted = true
+                                accumulatedOffset += panChange
+                                if (accumulatedOffset.getDistance() > viewConfiguration.touchSlop) {
+                                    dragStarted = true
+                                    dragAxis = if (abs(accumulatedOffset.y) >= abs(accumulatedOffset.x)) 1 else 2
+                                }
                             }
 
                             if (isZooming || scale > 1.01f || nextScale > 1.01f) {
@@ -131,8 +136,8 @@ internal fun ZoomableImagePage(
                                     panOffsetY = (panOffsetY + panChange.y).coerceIn(-maxY, maxY)
                                 }
                                 handled = true
-                            } else if (dragStarted && abs(panChange.y) >= abs(panChange.x)) {
-                                // 1x 下单指纵向拖动 = 下拉关闭；横向留给翻页
+                            } else if (dragStarted && dragAxis == 1) {
+                                // 1x 下单指纵向拖动 = 下拉关闭；横向留给翻页，不在中途改向
                                 dismissOffsetY += panChange.y
                                 handled = true
                             }

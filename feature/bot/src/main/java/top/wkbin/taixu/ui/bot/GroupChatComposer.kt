@@ -59,9 +59,10 @@ internal fun GroupChatComposer(
         it.name.contains(mention.query, ignoreCase = true) || it.role.contains(mention.query, ignoreCase = true)
     }
     Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
-        var previewingIndex by remember { mutableStateOf<Int?>(null) }
-        val imageAttachments = attachments.filter { it.isImageAttachment() }
-        val previewModels = imageAttachments.map { resolveImageModel(it.uri) }
+        var previewingIndex by remember(attachments) { mutableStateOf<Int?>(null) }
+        val imageAttachments = remember(attachments) { attachments.filter { it.isImageAttachment() } }
+        // 模型解析只做一次：附件列表不变时不重复解码 base64
+        val previewModels = remember(imageAttachments) { imageAttachments.map { resolveImageModel(it.uri) } }
         Column(
             modifier = Modifier
                 .fillMaxWidth()

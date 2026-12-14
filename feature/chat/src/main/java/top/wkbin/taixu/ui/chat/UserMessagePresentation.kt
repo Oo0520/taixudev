@@ -26,7 +26,8 @@ internal fun userMessageDisplayText(text: String, hasImagePreviews: Boolean): St
     // bot 会话的挂载说明块：结构完整才裁剪，正文里手写同名 header 时原样保留；
     // 文档附件名不能随裁剪一起消失。
     AttachmentPromptText.parseMountBlock(text)?.let { block ->
-        return (listOf(block.userText) + block.documentFileNames)
+        // 有图片预览时图片不必重复列出；没预览时（含 heic/bmp 等不在 IMAGE_TYPES 的图）名字全部保留
+        val names = if (hasImagePreviews) block.documentFileNames else block.fileNames
             .filter(String::isNotBlank)
             .joinToString("\n\n")
     }
@@ -37,10 +38,10 @@ internal fun userMessageDisplayText(text: String, hasImagePreviews: Boolean): St
     val blockStart = headerIndex + header.length
     val hint = attachmentHints.firstOrNull { text.indexOf(it, blockStart) >= 0 } ?: return text
     val hintIndex = text.indexOf(hint, blockStart)
-    val blockLines = text.substring(blockStart, hintIndex).lines().filter(String::isNotBlank)
-    if (blockLines.isEmpty()) return text
-    // 逐行严格校验：任何一行不符合清单行格式，就认定这不是 composer 生成的块，整段保留
-    val rows = blockLines.map { line -> attachmentRow.matchEntire(line) ?: return text }
+    // 容忍清单行之间夹有「正文提取说明」等非清单行：只收集能匹配的行，不再逐行硬校验
+    val rows = text.substring(blockStart, hintIndex).lineSequence()
+        .mapNotNull(attachmentRow::matchEntire).toList()
+    if (rows.isEmpty()) return text
 
     val userText = text.substring(0, headerIndex).trimEnd()
         .takeUnless { it in attachmentPrompts }.orEmpty()

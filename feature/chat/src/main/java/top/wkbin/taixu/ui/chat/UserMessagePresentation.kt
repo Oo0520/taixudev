@@ -1,6 +1,7 @@
 package top.wkbin.taixu.ui.chat
 
 // These markers also recognize persisted messages after the app language changes.
+private const val BOT_ATTACHMENT_HEADER = "【用户随消息上传的附件（已挂载至沙箱）】"
 private val attachmentHeaders = listOf(
     "[附件：已复制并挂载到 Linux 沙箱]\n",
     "[Attachments copied and mounted in the Linux sandbox]\n",
@@ -21,6 +22,10 @@ private val attachmentRow = Regex(
 
 /** Hide composer-generated transport instructions in the transcript, including older messages. */
 internal fun userMessageDisplayText(text: String, hasImagePreviews: Boolean): String {
+    // bot 会话的挂载说明：header 之后直到文本结束都是附件清单行，直接裁掉
+    val botHeaderIndex = text.indexOf(BOT_ATTACHMENT_HEADER)
+    if (botHeaderIndex >= 0) return text.substring(0, botHeaderIndex).trimEnd()
+
     val header = attachmentHeaders.firstOrNull { it in text } ?: return text
     val headerIndex = text.lastIndexOf(header)
     if (headerIndex > 0 && !text.substring(0, headerIndex).endsWith("\n\n")) return text

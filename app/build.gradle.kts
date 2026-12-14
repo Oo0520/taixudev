@@ -6,7 +6,7 @@ import java.util.Properties
 import org.gradle.kotlin.dsl.configure
 
 val appVersionName = "26.12.1401"
-val appVersionCode = 69
+val appVersionCode = 70
 
 // TaiXuDev 双包构建开关：CI（.github/workflows/taixudev-build.yml）设 TAIXU_DEV_BUILD=1 时，
 // 产出独立预览包 top.wkbin.taixu.dev / 应用名 TaiXuDev / 版本后缀 -dev，

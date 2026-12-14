@@ -282,6 +282,9 @@ internal fun projectBotDirectMessages(
                         mimeType = "image/*",
                         sizeBytes = 0,
                     )
+                } + botDocumentAttachmentNames(item.text).map { name ->
+                    // 文档附件只保留展示用的名字：沙箱绝对路径无法回填成可打开的 content URI
+                    GroupAttachment(name = name, uri = "", mimeType = "", sizeBytes = 0)
                 },
             )
             index++

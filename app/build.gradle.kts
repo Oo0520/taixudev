@@ -48,14 +48,18 @@ extensions.configure<ApplicationExtension> {
         keystoreProperties.load(FileInputStream(keystorePropertiesFile))
     }
 
-    fun signingValue(environmentVariable: String, propertyName: String): String? =
-        System.getenv(environmentVariable)?.takeIf { it.isNotBlank() }
+    // 兼容两种宿主注入：CLI/CI 用 TAIXU_RELEASE_*，工坊签名文件选择器用 TAIXU_KEYSTORE_*
+    fun signingValue(primaryVariable: String, workshopVariable: String, propertyName: String): String? =
+        System.getenv(primaryVariable)?.takeIf { it.isNotBlank() }
+            ?: System.getenv(workshopVariable)?.takeIf { it.isNotBlank() }
             ?: keystoreProperties.getProperty(propertyName)?.takeIf { it.isNotBlank() }
 
-    val signingStoreFilePath = signingValue("TAIXU_RELEASE_STORE_FILE", "storeFile")
-    val signingStorePassword = signingValue("TAIXU_RELEASE_STORE_PASSWORD", "storePassword")
-    val signingKeyAlias = signingValue("TAIXU_RELEASE_KEY_ALIAS", "keyAlias")
-    val signingKeyPassword = signingValue("TAIXU_RELEASE_KEY_PASSWORD", "keyPassword")
+    val signingStoreFilePath = signingValue("TAIXU_RELEASE_STORE_FILE", "TAIXU_KEYSTORE_FILE", "storeFile")
+    val signingStorePassword =
+        signingValue("TAIXU_RELEASE_STORE_PASSWORD", "TAIXU_KEYSTORE_STORE_PASSWORD", "storePassword")
+    val signingKeyAlias = signingValue("TAIXU_RELEASE_KEY_ALIAS", "TAIXU_KEYSTORE_KEY_ALIAS", "keyAlias")
+    val signingKeyPassword =
+        signingValue("TAIXU_RELEASE_KEY_PASSWORD", "TAIXU_KEYSTORE_KEY_PASSWORD", "keyPassword")
     val signingValues = listOf(
         signingStoreFilePath,
         signingStorePassword,

@@ -45,6 +45,7 @@ internal fun UserImageAttachmentRow(
             val model = remember(imageUrl) { resolveImageModel(imageUrl) }
             ImageAttachmentCard(
                 model = model,
+                cacheKey = "chat-user-image-$messageId-$index",
                 label = attachmentIndexLabel(index),
                 contentDescription = contentLabel,
                 onClick = { previewingIndex = index },

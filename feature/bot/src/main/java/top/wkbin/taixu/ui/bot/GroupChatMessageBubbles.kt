@@ -301,13 +301,14 @@ private fun UserAttachmentImages(attachments: List<GroupAttachment>) {
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        images.forEach { attachment ->
-            val model = remember(attachment.uri) { resolveImageModel(attachment.uri) }
+        images.forEachIndexed { index, attachment ->
             ImageAttachmentCard(
-                model = model,
-                label = attachmentIndexLabel(attachments.indexOf(attachment)),
+                model = previewModels[index],
+                cacheKey = "bot-attachment-$index-${attachment.name}",
+                label = attachmentIndexLabel(index),
                 sizeText = attachment.sizeBytes.takeIf { it > 0 }?.let(::formatBytes),
-                onClick = { previewingIndex = images.indexOf(attachment).coerceAtLeast(0) },
+                onClick = { previewingIndex = index },
+                contentDescription = stringResource(R.string.fbot_attachment_preview),
             )
         }
     }

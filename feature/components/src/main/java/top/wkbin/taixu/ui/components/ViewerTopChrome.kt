@@ -1,6 +1,7 @@
 package top.wkbin.taixu.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,11 @@ internal fun ViewerTopChrome(
     )
     val chromeSurface = RuntimeTheme.colorScheme.surface
     val chromeContent = RuntimeTheme.colorScheme.onSurface
+    // chrome 隐藏时背景是纯黑图片，状态栏色条跟随变黑，避免亮色主题下一条突兀的浅色带
+    val statusBandColor by animateColorAsState(
+        targetValue = if (chromeVisible) chromeSurface else Color.Black,
+        label = "viewerStatusBand",
+    )
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -57,7 +63,7 @@ internal fun ViewerTopChrome(
             Modifier
                 .fillMaxWidth()
                 .height(statusBarHeight)
-                .background(chromeSurface),
+                .background(statusBandColor),
         )
 
         if (chromeAlpha > 0.01f) {
@@ -114,6 +120,6 @@ internal fun ViewerTopChrome(
                     }
             }
         }
+            }
+        }
     }
-}
-}

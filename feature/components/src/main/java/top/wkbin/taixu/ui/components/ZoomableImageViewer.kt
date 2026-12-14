@@ -39,10 +39,11 @@ internal fun ZoomableImageViewer(
     stateKey: Any?,
     contentDescription: String?,
     onDismiss: () -> Unit,
+    initialChromeVisible: Boolean = false,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var chromeVisible by remember(stateKey) { mutableStateOf(false) }
+    var chromeVisible by remember(stateKey, initialChromeVisible) { mutableStateOf(initialChromeVisible) }
     var contentVisible by remember(stateKey) { mutableStateOf(false) }
     LaunchedEffect(stateKey) { contentVisible = true }
     val enterAlpha by animateFloatAsState(
@@ -62,18 +63,31 @@ internal fun ZoomableImageViewer(
                 delay(190)
                 onDismiss()
             }
+        } else {
+            // 首帧前收到关闭：直接关掉，避免「按了没反应」
+            onDismiss()
         }
     }
     val isDark = RuntimeTheme.colorScheme.surface.luminance() < 0.5f
-    ImageViewerSystemBars(chromeVisible = chromeVisible, lightSystemBars = !isDark)
+    // chrome 隐藏时底部是纯黑背景，图标要转成浅色
+    val lightSystemBars = !isDark && chromeVisible
 
     Dialog(
-        onDismissRequest = { requestClose() },
+        onDismissRequest = {
+            when {
+                !contentVisible -> onDismiss()
+                // chrome 隐藏时返回键先唤回工具栏，再按一次才关闭
+                chromeVisible -> requestClose()
+                else -> chromeVisible = true
+            }
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(color = Color.Transparent, modifier = Modifier.fillMaxSize()) {
+            // 必须挂在 Dialog 自己的 window 上，才能接管系统栏
+            ImageViewerSystemBars(chromeVisible = chromeVisible, lightSystemBars = lightSystemBars)
             Box(
-                Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         alpha = enterAlpha

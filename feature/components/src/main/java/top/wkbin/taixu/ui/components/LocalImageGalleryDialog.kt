@@ -67,16 +67,29 @@ fun LocalImageGalleryDialog(
                 delay(190)
                 onDismiss()
             }
+        } else {
+            // 首帧前（contentVisible 尚未置位）收到返回：直接关闭，避免「按了没反应」
+            onDismiss()
         }
     }
     val isDark = RuntimeTheme.colorScheme.surface.luminance() < 0.5f
-    ImageViewerSystemBars(chromeVisible = chromeVisible, lightSystemBars = !isDark)
+    // chrome 隐藏时底部是纯黑背景，图标要转成浅色
+    val lightSystemBars = !isDark && chromeVisible
 
     Dialog(
-        onDismissRequest = close,
+        onDismissRequest = {
+            when {
+                !contentVisible -> onDismiss()
+                // chrome 隐藏时返回键先唤回工具栏，再按一次才关闭
+                chromeVisible -> close()
+                else -> chromeVisible = true
+            }
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(color = Color.Transparent, modifier = Modifier.fillMaxSize()) {
+            // 必须挂在 Dialog 自己的 window 上，才能接管系统栏
+            ImageViewerSystemBars(chromeVisible = chromeVisible, lightSystemBars = lightSystemBars)
             Box(
                 Modifier
                     .fillMaxSize()

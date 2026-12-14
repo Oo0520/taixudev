@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.view.View
-import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.Window
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,6 +29,9 @@ import kotlinx.coroutines.delay
  * 2. 同时补 `FLAG_FULLSCREEN` 与旧版 `systemUiVisibility`（ColorOS 等 ROM 只认其中之一）；
  * 3. Activity 的 window 也一并处理，避免 Dialog 关闭瞬间状态栏闪烁；
  * 4. 首帧后再补一次（部分 ROM 会在 window attach 时把状态栏顶回来）。
+ *
+ * 生命周期约定：进入时**快照**原始状态，退出时按快照精确还原，而不是一律还原成「可见 + 当前明暗」，
+ * 否则从深色主题的浅色图标页退出会残留错误的外观。
  */
 @Composable
 internal fun ImageViewerSystemBars(chromeVisible: Boolean, lightSystemBars: Boolean) {
@@ -41,19 +44,39 @@ internal fun ImageViewerSystemBars(chromeVisible: Boolean, lightSystemBars: Bool
     }
     if (windows.isEmpty()) return
 
-    DisposableEffect(windows, chromeVisible, lightSystemBars) {
-        windows.forEach { window -> window.applySystemBars(visible = chromeVisible, light = lightSystemBars) }
-        onDispose { windows.forEach { window -> window.applySystemBars(visible = true, light = lightSystemBars) } }
+    DisposableEffect(windows) {
+        val snapshots = windows.map { it.snapshotSystemBars() }
+        onDispose {
+            windows.forEachIndexed { index, window -> window.restoreSystemBars(snapshots[index]) }
+        }
     }
 
-    // ROM 在 window attach / 首帧后会重画状态栏，补一次
-    LaunchedEffect(windows, chromeVisible) {
+    // 应用态（可见性 + 明暗）随 chromeVisible / lightSystemBars 变化；ROM 在 window attach / 首帧后会重画状态栏，补一次
+    LaunchedEffect(windows, chromeVisible, lightSystemBars) {
+        windows.forEach { window -> window.applySystemBars(visible = chromeVisible, light = lightSystemBars) }
         if (chromeVisible) return@LaunchedEffect
         delay(80)
         windows.forEach { window -> window.applySystemBars(visible = false, light = lightSystemBars) }
         delay(200)
         windows.forEach { window -> window.applySystemBars(visible = false, light = lightSystemBars) }
     }
+}
+
+private class SystemBarSnapshot(val barsVisible: Boolean, val lightBars: Boolean)
+
+private fun Window.snapshotSystemBars(): SystemBarSnapshot {
+    val compat = WindowCompat.getInsetsController(this, decorView)
+    val visible = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        decorView.rootWindowInsets?.isVisible(WindowInsets.Type.systemBars()) ?: true
+    } else {
+        @Suppress("DEPRECATION")
+        (decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN) == 0
+    }
+    return SystemBarSnapshot(barsVisible = visible, lightBars = compat.isAppearanceLightStatusBars)
+}
+
+private fun Window.restoreSystemBars(snapshot: SystemBarSnapshot) {
+    applySystemBars(visible = snapshot.barsVisible, light = snapshot.lightBars)
 }
 
 private fun Window.applySystemBars(visible: Boolean, light: Boolean) {

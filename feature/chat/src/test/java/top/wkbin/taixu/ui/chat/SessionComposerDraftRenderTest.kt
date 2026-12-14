@@ -53,7 +53,7 @@ class SessionComposerDraftRenderTest : ModelFlowRenderSupport() {
                         matchingMentions = emptyList(), onApplyMention = {}, attachments = files,
                         attachmentsProcessing = processing, onAttachmentsPicked = { _, _ -> }, onRemoveAttachment = { drafts.removeAttachment(it, session) },
                         knownMentionNames = emptyList(), attachedMentions = emptyList(), onRemoveMention = {},
-                        pinnedCapabilities = emptyList(), onUnpinMention = {}, onOpenSkillsMcp = {}, onCompactContext = { it() }, onOpenModels = {},
+                        pinnedCapabilities = emptyList(), onUnpinMention = {}, onOpenSkillsMcp = {}, onOpenModels = {},
                         activeModel = profile, approvalMode = ApprovalMode.REQUEST, onOpenApprovalModes = {}, contextUsage = ContextUsage())
                 }
             }) { root ->

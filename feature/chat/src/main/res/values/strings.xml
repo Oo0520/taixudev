@@ -377,6 +377,8 @@
     <string name="chat_approval_expires_minutes">约 %1$d 分钟后过期，逾期将自动失效</string>
     <string name="chat_approval_expires_soon">即将过期</string>
     <!-- 上下文压缩透明度 -->
+    <string name="chat_compact_context">压缩对话</string>
+    <string name="chat_compact_context_running">压缩中…</string>
     <string name="chat_compaction_banner">已折叠 %1$d 条早期消息进入上下文摘要，点按查看模型仍记得什么</string>
     <!-- 记忆与草稿抽屉 -->
     <string name="chat_memory_pill_title">记忆</string>

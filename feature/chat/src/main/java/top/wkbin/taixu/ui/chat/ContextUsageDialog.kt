@@ -51,6 +51,9 @@ fun ContextUsageDialog(
     usage: ContextUsage,
     onDismiss: () -> Unit,
     onInspectRequest: () -> Unit = {},
+    canCompact: Boolean = false,
+    compacting: Boolean = false,
+    onCompact: () -> Unit = {},
 ) {
 
     val limitTokens = usage.limitTokens.coerceAtLeast(1)
@@ -152,8 +155,24 @@ fun ContextUsageDialog(
                     }
                 }
 
-                RuntimeTextButton(onClick = onInspectRequest) {
-                    Text(stringResource(R.string.chat_request_context_title))
+                // 「最近请求上下文」左侧保留查看归档；右侧（红色圈位）放手动「压缩对话」。
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    RuntimeTextButton(onClick = onInspectRequest) {
+                        Text(stringResource(R.string.chat_request_context_title))
+                    }
+                    if (canCompact) {
+                        RuntimeTextButton(onClick = onCompact, enabled = !compacting) {
+                            Text(
+                                stringResource(
+                                    if (compacting) R.string.chat_compact_context_running else R.string.chat_compact_context,
+                                ),
+                            )
+                        }
+                    }
                 }
                 // 5. Optional TaiXu Enhanced Footer (KV Cache & Compaction)
                 if (usage.cachedTokens > 0L || usage.compacted) {

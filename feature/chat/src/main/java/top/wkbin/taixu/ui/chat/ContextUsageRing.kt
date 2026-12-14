@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.dp
 fun ContextUsageRing(
     usage: ContextUsage,
     modifier: Modifier = Modifier,
+    canCompact: Boolean = false,
+    compacting: Boolean = false,
+    onCompact: () -> Unit = {},
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var inspectRequest by remember { mutableStateOf(false) }
@@ -98,6 +101,9 @@ fun ContextUsageRing(
                 usage = usage,
                 onDismiss = { showDialog = false },
                 onInspectRequest = { showDialog = false; inspectRequest = true },
+                canCompact = canCompact,
+                compacting = compacting,
+                onCompact = onCompact,
             )
         }
         if (inspectRequest) RequestContextDialog(usage.requests, usage.requestArchiveStatus, onDismiss = { inspectRequest = false })

@@ -81,10 +81,10 @@ internal fun ChatComposer(
     pinnedCapabilities: List<MentionItem>,
     onUnpinMention: (String) -> Unit,
     onOpenSkillsMcp: () -> Unit,
+    onOpenModels: () -> Unit,
     canCompactContext: Boolean = false,
     compactingContext: Boolean = false,
-    onCompactContext: (onFinished: () -> Unit) -> Unit,
-    onOpenModels: () -> Unit,
+    onCompactContext: (onFinished: () -> Unit) -> Unit = {},
     activeModel: AiModelEntity?,
     approvalMode: ApprovalMode, onOpenApprovalModes: () -> Unit,
     onUpdateReasoning: (String?, String?) -> Unit = { _, _ -> },
@@ -341,7 +341,12 @@ internal fun ChatComposer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ContextUsageRing(contextUsage)
+                        ContextUsageRing(
+                            contextUsage,
+                            canCompact = canCompactContext,
+                            compacting = compactingContext,
+                            onCompact = { onCompactContext {} },
+                        )
                         if (canSend) {
                             val (sendContainer, sendContent) = when (sendMode) {
                                 ComposerSendMode.STEER -> semanticColors().agent to semanticColors().onAgent
@@ -362,7 +367,12 @@ internal fun ChatComposer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ContextUsageRing(contextUsage)
+                        ContextUsageRing(
+                            contextUsage,
+                            canCompact = canCompactContext,
+                            compacting = compactingContext,
+                            onCompact = { onCompactContext {} },
+                        )
                         ComposerSendButton(
                             onClick = { doSend(onSend) },
                             enabled = canSend,
@@ -380,13 +390,10 @@ internal fun ChatComposer(
     ComposerSheets(
         showAttach = showAttachSheet,
         showSketch = showSketchSheet,
-        canCompress = canCompactContext,
-        compacting = compactingContext,
         onDismissAttach = { showAttachSheet = false },
         onDismissSketch = { showSketchSheet = false },
         onOpenSketch = { showSketchSheet = true },
         onAttachmentsPicked = onAttachmentsPicked,
         onOpenSkillsMcp = onOpenSkillsMcp,
-        onCompactContext = onCompactContext,
     )
 }

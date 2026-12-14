@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
@@ -23,25 +22,20 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /**
- * "+" 附件弹窗：顶部附件宫格（相册图片 / 草图 / 文件），
- * 下方分段入口（扩展管理、压缩对话）。拍照/音视频暂不提供，需要时按格扩展。
+ * "+" 附件弹窗：顶部附件宫格（相册图片 / 草图 / 文件），下方分段入口（扩展管理）。
+ * 拍照/音视频暂不提供，需要时按格扩展。手动「压缩对话」已移到聊天页顶栏右侧工具栏。
  */
 @Composable
 internal fun ChatAttachSheet(
-    canCompress: Boolean,
-    compacting: Boolean,
     onCamera: () -> Unit,
     onPickImage: () -> Unit,
     onSketch: () -> Unit,
     onPickFile: () -> Unit,
     onOpenSkillsMcp: () -> Unit,
-    onCompact: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val actionsEnabled = !compacting
     ChatBottomSheet(
         onDismissRequest = onDismiss,
-        dismissEnabled = actionsEnabled,
         title = { Text("添加内容", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -50,38 +44,21 @@ internal fun ChatAttachSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    AttachGridCell("拍照", RuntimeIconName.Camera, Modifier.weight(1f), enabled = actionsEnabled, onClick = onCamera)
-                    AttachGridCell("图片", RuntimeIconName.Image, Modifier.weight(1f), enabled = actionsEnabled, onClick = onPickImage)
-                    AttachGridCell("草图", RuntimeIconName.Edit, Modifier.weight(1f), enabled = actionsEnabled, onClick = onSketch)
-                    AttachGridCell("文件", RuntimeIconName.Document, Modifier.weight(1f), enabled = actionsEnabled, onClick = onPickFile)
+                    AttachGridCell("拍照", RuntimeIconName.Camera, Modifier.weight(1f), onClick = onCamera)
+                    AttachGridCell("图片", RuntimeIconName.Image, Modifier.weight(1f), onClick = onPickImage)
+                    AttachGridCell("草图", RuntimeIconName.Edit, Modifier.weight(1f), onClick = onSketch)
+                    AttachGridCell("文件", RuntimeIconName.Document, Modifier.weight(1f), onClick = onPickFile)
                 }
 
                 // 分段入口
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    AttachListEntry(
-                        icon = RuntimeIconName.Prompt,
-                        title = "扩展管理",
-                        subtitle = "技能与 MCP 工具挂载",
-                        topCorner = 16.dp,
-                        bottomCorner = 0.dp,
-                        enabled = actionsEnabled,
-                        onClick = onOpenSkillsMcp,
-                    )
-                    AttachListEntry(
-                        icon = RuntimeIconName.Compress,
-                        title = if (compacting) "正在压缩…" else "压缩对话",
-                        subtitle = when {
-                            compacting -> "正在生成结构化摘要，请稍候"
-                            canCompress -> "把较早的历史折叠为结构化摘要，原文可回读"
-                            else -> "当前会话还没有可折叠的历史"
-                        },
-                        enabled = canCompress && actionsEnabled,
-                        loading = compacting,
-                        topCorner = 0.dp,
-                        bottomCorner = 16.dp,
-                        onClick = onCompact,
-                    )
-                }
+                AttachListEntry(
+                    icon = RuntimeIconName.Prompt,
+                    title = "扩展管理",
+                    subtitle = "技能与 MCP 工具挂载",
+                    topCorner = 16.dp,
+                    bottomCorner = 16.dp,
+                    onClick = onOpenSkillsMcp,
+                )
             }
         },
     )
@@ -92,42 +69,26 @@ private fun AttachGridCell(
     label: String,
     icon: RuntimeIconName,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val content: @Composable () -> Unit = {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 84.dp),
+        shape = RuntimeTheme.shapes.medium,
+        color = RuntimeTheme.colorScheme.surfaceContainerHigh,
+    ) {
         Column(
             modifier = Modifier.padding(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            RuntimeIcon(
-                icon,
-                Modifier.size(24.dp),
-                if (enabled) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            )
+            RuntimeIcon(icon, Modifier.size(24.dp), RuntimeTheme.colorScheme.onSurface)
             Text(
                 label,
                 style = RuntimeTheme.typography.labelMedium,
-                color = if (enabled) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.onSurfaceVariant,
+                color = RuntimeTheme.colorScheme.onSurface,
             )
         }
-    }
-    if (enabled) {
-        Surface(
-            onClick = onClick,
-            modifier = modifier.heightIn(min = 84.dp),
-            shape = RuntimeTheme.shapes.medium,
-            color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-            content = content,
-        )
-    } else {
-        Surface(
-            modifier = modifier.heightIn(min = 84.dp),
-            shape = RuntimeTheme.shapes.medium,
-            color = RuntimeTheme.colorScheme.surfaceContainerLowest,
-            content = content,
-        )
     }
 }
 
@@ -139,58 +100,34 @@ private fun AttachListEntry(
     topCorner: Dp,
     bottomCorner: Dp,
     onClick: () -> Unit,
-    enabled: Boolean = true,
-    loading: Boolean = false,
 ) {
-    val container = if (enabled || loading) RuntimeTheme.colorScheme.surfaceContainerHigh
-    else RuntimeTheme.colorScheme.surfaceContainerLowest
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .squircleSurface(container, topCorner, topCorner, bottomCorner, bottomCorner)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+            .squircleSurface(
+                RuntimeTheme.colorScheme.surfaceContainerHigh,
+                topCorner, topCorner, bottomCorner, bottomCorner,
+            )
+            .clickable(onClick = onClick),
     ) {
-        AttachListEntryContent(icon, title, subtitle, enabled = enabled || loading, loading = loading)
-    }
-}
-
-@Composable
-private fun AttachListEntryContent(
-    icon: RuntimeIconName,
-    title: String,
-    subtitle: String,
-    enabled: Boolean,
-    loading: Boolean = false,
-) {
-    Row(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (loading) {
-            RuntimeCircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
-                strokeWidth = 2.dp,
-                color = RuntimeTheme.colorScheme.primary,
-            )
-        } else {
-            RuntimeIcon(
-                icon,
-                Modifier.size(20.dp),
-                if (enabled) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = RuntimeTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = if (enabled) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                subtitle,
-                style = RuntimeTheme.typography.labelSmall,
-                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            RuntimeIcon(icon, Modifier.size(20.dp), RuntimeTheme.colorScheme.onSurface)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = RuntimeTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = RuntimeTheme.colorScheme.onSurface,
+                )
+                Text(
+                    subtitle,
+                    style = RuntimeTheme.typography.labelSmall,
+                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

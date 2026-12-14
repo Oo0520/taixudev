@@ -63,7 +63,14 @@ internal fun AttachmentChips(
                 if (attachment.isImageAttachment()) resolveImageModel(attachment.uri) else null
             }
             Surface(
-                onClick = { if (imageModel != null) previewing = imageModel else openAttachment(context, attachment) },
+                onClick = {
+                    when {
+                        imageModel != null -> previewing = imageModel
+                        // 文档附件可能只有名字（来自模型 prompt 的挂载清单），没有可打开的 URI
+                        attachment.uri.isNotBlank() -> openAttachment(context, attachment)
+                        else -> Unit
+                    }
+                },
                 shape = RuntimeTheme.shapes.small,
                 color = tint.copy(alpha = 0.14f),
                 contentColor = tint,

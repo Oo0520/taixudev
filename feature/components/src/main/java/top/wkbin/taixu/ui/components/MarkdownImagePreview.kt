@@ -41,6 +41,8 @@ internal fun ImagePreviewDialog(block: MdRemoteMedia, onDismiss: () -> Unit) {
             stringResource(R.string.components_md_image_preview)
         },
         onDismiss = onDismiss,
+        // 生成图默认露出顶栏，否则「保存」入口太隐蔽
+        initialChromeVisible = true,
     ) {
         RuntimeRoundIconButton(
             onClick = {

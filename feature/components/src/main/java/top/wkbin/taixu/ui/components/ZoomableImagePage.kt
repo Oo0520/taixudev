@@ -15,18 +15,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImagePainter
 import coil3.compose.SubcomposeAsyncImage
@@ -64,6 +68,7 @@ internal fun ZoomableImagePage(
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { DISMISS_THRESHOLD_DP.dp.toPx() }
     val fadeDistancePx = with(density) { FADE_DISTANCE_DP.dp.toPx() }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(
@@ -90,9 +95,15 @@ internal fun ZoomableImagePage(
                     translationY = panOffsetY + dismissOffsetY
                     alpha = 1f - progress * 0.72f
                 }
+                .onSizeChanged { viewportSize = it }
                 .pointerInput(request.data) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        // 超过 touchSlop 才接管拖动，避免轻微抖动抢走翻页手势
+                        // 超过 touchSlop 才接管拖动，并锁定本次手势方向（1=纵向下拉关闭，2=横向交给 pager）
+                        var dragStarted = false
+                        var dragAxis = 0
+                        var accumulatedOffset = Offset.Zero
                         var pointersStillPressed: Boolean
                         do {
                             val event = awaitPointerEvent()
@@ -102,6 +113,13 @@ internal fun ZoomableImagePage(
                             val nextScale = (scale * zoomChange).coerceIn(1f, MAX_SCALE)
                             val isZooming = pressedPointers > 1 || abs(zoomChange - 1f) > 0.001f
                             var handled = false
+                            if (!isZooming && !dragStarted) {
+                                accumulatedOffset += panChange
+                                if (accumulatedOffset.getDistance() > viewConfiguration.touchSlop) {
+                                    dragStarted = true
+                                    dragAxis = if (abs(accumulatedOffset.y) >= abs(accumulatedOffset.x)) 1 else 2
+                                }
+                            }
 
                             if (isZooming || scale > 1.01f || nextScale > 1.01f) {
                                 scale = nextScale
@@ -110,13 +128,16 @@ internal fun ZoomableImagePage(
                                     scale = 1f
                                     offsetX = 0f
                                     panOffsetY = 0f
-                                } else {
-                                    offsetX += panChange.x
-                                    panOffsetY += panChange.y
+                                } else if (dragStarted || isZooming) {
+                                    // 放大态平移限制在图片边界内，避免拖出黑边
+                                    val maxX = ((scale - 1f) * viewportSize.width) / 2f
+                                    val maxY = ((scale - 1f) * viewportSize.height) / 2f
+                                    offsetX = (offsetX + panChange.x).coerceIn(-maxX, maxX)
+                                    panOffsetY = (panOffsetY + panChange.y).coerceIn(-maxY, maxY)
                                 }
                                 handled = true
-                            } else if (abs(panChange.y) >= abs(panChange.x)) {
-                                // 1x 下单指纵向拖动 = 下拉关闭；横向留给翻页
+                            } else if (dragStarted && dragAxis == 1) {
+                                // 1x 下单指纵向拖动 = 下拉关闭；横向留给翻页，不在中途改向
                                 dismissOffsetY += panChange.y
                                 handled = true
                             }

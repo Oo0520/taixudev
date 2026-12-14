@@ -238,7 +238,7 @@ private fun UserMessageBubble(
                             color = RuntimeTheme.colorScheme.onPrimaryContainer,
                         )
                     }
-                    UserAttachmentImages(message.attachments)
+                    UserAttachmentImages(message.id, message.attachments)
                     AttachmentChips(
                         attachments = message.attachments.filterNot { it.isImageAttachment() },
                         tint = RuntimeTheme.colorScheme.onPrimaryContainer,
@@ -292,7 +292,7 @@ private fun userShape(first: Boolean, last: Boolean) = RoundedCornerShape(
 
 /** 用户消息里的图片附件：长方形预览卡 + 点开全屏；文档附件仍走 [AttachmentChips]。 */
 @Composable
-private fun UserAttachmentImages(attachments: List<GroupAttachment>) {
+private fun UserAttachmentImages(messageId: String, attachments: List<GroupAttachment>) {
     val images = attachments.filter { it.isImageAttachment() }
     if (images.isEmpty()) return
     val previewModels = remember(images) { images.map { resolveImageModel(it.uri) } }
@@ -301,13 +301,15 @@ private fun UserAttachmentImages(attachments: List<GroupAttachment>) {
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        images.forEach { attachment ->
-            val model = remember(attachment.uri) { resolveImageModel(attachment.uri) }
+        images.forEachIndexed { index, attachment ->
             ImageAttachmentCard(
-                model = model,
-                label = attachmentIndexLabel(attachments.indexOf(attachment)),
+                model = previewModels[index],
+                // cacheKey 必须带 messageId：bot 图片名固定为 image-N.jpg，缺消息 id 会跨消息串图
+                cacheKey = "bot-attachment-$messageId-$index",
+                label = attachmentIndexLabel(index),
                 sizeText = attachment.sizeBytes.takeIf { it > 0 }?.let(::formatBytes),
-                onClick = { previewingIndex = images.indexOf(attachment).coerceAtLeast(0) },
+                onClick = { previewingIndex = index },
+                contentDescription = stringResource(R.string.fbot_attachment_preview),
             )
         }
     }

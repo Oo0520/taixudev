@@ -22,6 +22,7 @@ internal fun PendingImageAttachmentChip(
     val removeLabel = stringResource(R.string.fbot_remove_attachment)
     ImageAttachmentCard(
         model = resolveImageModel(attachment.uri),
+        cacheKey = "pending-attachment-${attachment.uri.hashCode()}",
         label = label,
         sizeText = formatBytes(attachment.sizeBytes),
         removeContentDescription = "$removeLabel ${attachment.name}",

@@ -1,7 +1,8 @@
 package top.wkbin.taixu.ui.chat
 
+import top.wkbin.taixu.harness.groupchat.AttachmentPromptText
+
 // These markers also recognize persisted messages after the app language changes.
-private const val BOT_ATTACHMENT_HEADER = "【用户随消息上传的附件（已挂载至沙箱）】"
 private val attachmentHeaders = listOf(
     "[附件：已复制并挂载到 Linux 沙箱]\n",
     "[Attachments copied and mounted in the Linux sandbox]\n",
@@ -22,9 +23,14 @@ private val attachmentRow = Regex(
 
 /** Hide composer-generated transport instructions in the transcript, including older messages. */
 internal fun userMessageDisplayText(text: String, hasImagePreviews: Boolean): String {
-    // bot 会话的挂载说明：header 之后直到文本结束都是附件清单行，直接裁掉
-    val botHeaderIndex = text.indexOf(BOT_ATTACHMENT_HEADER)
-    if (botHeaderIndex >= 0) return text.substring(0, botHeaderIndex).trimEnd()
+    // bot 会话的挂载说明块：结构完整才裁剪，正文里手写同名 header 时原样保留；
+    // 文档附件名不能随裁剪一起消失。
+    AttachmentPromptText.parseMountBlock(text)?.let { block ->
+        // 有图片预览时图片不必重复列出；没预览时（含 heic/bmp 等不在 IMAGE_TYPES 的图）名字全部保留
+        val names = if (hasImagePreviews) block.documentFileNames else block.fileNames
+            .filter(String::isNotBlank)
+            .joinToString("\n\n")
+    }
 
     val header = attachmentHeaders.firstOrNull { it in text } ?: return text
     val headerIndex = text.lastIndexOf(header)
@@ -32,6 +38,7 @@ internal fun userMessageDisplayText(text: String, hasImagePreviews: Boolean): St
     val blockStart = headerIndex + header.length
     val hint = attachmentHints.firstOrNull { text.indexOf(it, blockStart) >= 0 } ?: return text
     val hintIndex = text.indexOf(hint, blockStart)
+    // 容忍清单行之间夹有「正文提取说明」等非清单行：只收集能匹配的行，不再逐行硬校验
     val rows = text.substring(blockStart, hintIndex).lineSequence()
         .mapNotNull(attachmentRow::matchEntire).toList()
     if (rows.isEmpty()) return text

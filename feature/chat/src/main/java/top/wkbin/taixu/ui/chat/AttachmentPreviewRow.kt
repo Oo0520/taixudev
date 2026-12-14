@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,25 +57,29 @@ fun AttachmentPreviewRow(
     val previewModels = remember(attachments) {
         attachments.mapNotNull { it.previewModel() }
     }
-    var previewingIndex by remember { mutableStateOf<Int?>(null) }
+    var previewingIndex by remember(attachments) { mutableStateOf<Int?>(null) }
 
     LazyRow(
         modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(attachments, key = { it.id }) { item ->
+        itemsIndexed(attachments, key = { _, item -> item.id }) { index, item ->
             val previewModel = remember(item.id, item.hostFilePath) { item.previewModel() }
+            // 索引标签只数图片：文档附件不占号，重复图也按各自出现顺序计数
+            val imageIndex = if (previewModel != null) {
+                attachments.subList(0, index).count { it.previewModel() != null }
+            } else {
+                -1
+            }
             if (previewModel != null) {
                 ImageAttachmentCard(
                     model = previewModel,
-                    label = attachmentIndexLabel(attachments.indexOf(item)),
+                    cacheKey = "chat-attachment-${item.id}",
+                    label = attachmentIndexLabel(imageIndex.coerceAtLeast(0)),
                     sizeText = AttachmentHelper.formatFileSize(item.sizeBytes),
                     removeContentDescription = item.name,
                     onRemove = { onRemove(item) },
-                    onClick = {
-                        val imageIndex = previewModels.indexOfFirst { it == previewModel }
-                        previewingIndex = if (imageIndex >= 0) imageIndex else 0
-                    },
+                    onClick = { previewingIndex = imageIndex.coerceAtLeast(0) },
                     contentDescription = item.name,
                 )
             } else {

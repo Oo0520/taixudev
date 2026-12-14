@@ -16,17 +16,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import coil3.request.ImageRequest
 import coil3.compose.AsyncImage
+import top.wkbin.taixu.feature.components.R
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -36,9 +38,19 @@ val ATTACHMENT_IMAGE_CARD_HEIGHT: Dp = 132.dp
 
 /**
  * 传给模型的图片序号标签：1 → 图一、2 → 图二……便于用户在描述里直接引用。
- * 与挂载说明里的「1.」「2.」顺序一一对应。
+ * 与挂载说明里的「1.」「2.」顺序一一对应；文案走资源，英文环境退化为 Image 1。
  */
-fun attachmentIndexLabel(index: Int): String = "图" + chineseNumeral(index + 1)
+@Composable
+fun attachmentIndexLabel(index: Int): String {
+    val numeral = if (isChineseLocale()) chineseNumeral(index + 1) else (index + 1).toString()
+    return stringResource(R.string.components_attachment_index_label, numeral)
+}
+
+@Composable
+private fun isChineseLocale(): Boolean {
+    val locales = LocalConfiguration.current.locales
+    return locales.size() > 0 && locales.get(0).language == "zh"
+}
 
 private fun chineseNumeral(value: Int): String {
     val digits = "零一二三四五六七八九"
@@ -62,6 +74,8 @@ private fun chineseNumeral(value: Int): String {
 @Composable
 fun ImageAttachmentCard(
     model: Any,
+    /** 稳定的缓存键（例如 messageId+index）：避免把 base64/data URI 当 key，列表复用时会串图。 */
+    cacheKey: String? = null,
     modifier: Modifier = Modifier,
     label: String? = null,
     sizeText: String? = null,
@@ -75,7 +89,22 @@ fun ImageAttachmentCard(
     shape: Shape = RuntimeTheme.shapes.medium,
 ) {
     val context = LocalContext.current
-    val request = remember(model) { imageRequest(context, model) }
+    val density = LocalDensity.current
+    // 按卡片实际像素尺寸采样，避免长列表按原图全量解码
+    val pxWidth = with(density) { width.roundToPx() }.coerceAtLeast(1)
+    val pxHeight = with(density) { height.roundToPx() }.coerceAtLeast(1)
+    val request = remember(model, cacheKey, pxWidth, pxHeight) {
+        ImageRequest.Builder(context)
+            .data(model)
+            .size(pxWidth, pxHeight)
+            .apply {
+                cacheKey?.let {
+                    memoryCacheKey(it)
+                    diskCacheKey(it)
+                }
+            }
+            .build()
+    }
     val cardModifier = modifier
         .size(width, height)
         .clip(shape)

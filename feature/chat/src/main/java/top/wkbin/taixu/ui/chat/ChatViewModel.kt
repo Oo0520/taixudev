@@ -1,5 +1,4 @@
 package top.wkbin.taixu.ui.chat
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import top.wkbin.taixu.core.tools.AiProfileWriter
@@ -80,7 +79,6 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-
 import top.wkbin.taixu.runtime.terminal.TerminalSessionManager
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi

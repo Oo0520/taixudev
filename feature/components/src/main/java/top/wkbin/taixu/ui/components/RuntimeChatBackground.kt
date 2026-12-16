@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
@@ -30,6 +31,8 @@ import androidx.core.graphics.scale
 @Composable
 fun RuntimeChatBackground(style: ChatBackgroundStyle, modifier: Modifier = Modifier) {
     val normalized = style.normalized()
+    val darkMode = RuntimeTheme.colorScheme.background.luminance() < 0.5f
+    val effectiveVisibility = if (darkMode) minOf(normalized.visibility, DARK_MODE_VISIBILITY) else normalized.visibility
     val directory = File(LocalContext.current.applicationContext.filesDir, ChatBackgroundStyle.IMAGE_DIRECTORY)
     val name = normalized.imageName
     val radius = normalized.blurDp.roundToInt()
@@ -47,11 +50,14 @@ fun RuntimeChatBackground(style: ChatBackgroundStyle, modifier: Modifier = Modif
             Image(
                 bitmap = bitmap.asImageBitmap(), contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = normalized.visibility },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = effectiveVisibility },
             )
         }
     }
 }
+
+/** 暗色模式下聊天背景最大可见度（自动压暗，避免背景图影响文字可读性）。 */
+private const val DARK_MODE_VISIBILITY = 0.2f
 
 private object ChatBackgroundBitmaps {
     private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {

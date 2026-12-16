@@ -663,29 +663,29 @@ class HarnessLoop(
         }
         foregroundLauncher.start()
     }
-
     /** Moves the main conversation cursor to an existing immutable-tree leaf. */
     override suspend fun activateBranch(leafId: String?, targetSessionId: String?): Boolean {
         val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value
         if (sessId.isBlank() || isSessionBusy(sessId)) return false
-        val oldLeafId = messageStore.laneLeafId(sessId)
         messageStore.moveTo(sessId, leafId)
-        // 分支摘要（对齐 pi /tree）：切换后把被放弃分支生成摘要注入新位置，
-        // 保留旧方案的关键结论。失败不影响切换本身。
-        if (leafId != null && oldLeafId != null && oldLeafId != leafId) {
-            runCatching {
-                val session = sessionDao.findById(sessId)
-                val model = session?.modelId?.let { boundId ->
-                    runCatching { providerClient.resolveConfigured(boundId, session.modelVariant) }.getOrNull()
-                }
-                branchSummarizer.summarizeAbandonedBranch(sessId, oldLeafId, leafId, model = model)
-            }.onFailure { throwable ->
-                logger.w("分支摘要生成失败（不影响分支切换）：${throwable.message}")
-            }
-        }
+        return reloadActiveBranch(sessId)
+    }
+    /** 重新投影活动分支历史（分支/消息候选切换后调用）；不再隐式生成 LLM 摘要。 */
+    override suspend fun reloadActiveBranch(targetSessionId: String?): Boolean {
+        val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value
+        if (sessId.isBlank() || isSessionBusy(sessId)) return false
         val history = messageProjector.loadHistory(sessId)
         messageProjector.replaceAll(sessId, history)
         return true
+    }
+    override suspend fun loadActiveBranchMessages(targetSessionId: String?): List<HarnessMessage>? {
+        val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value
+        if (sessId.isBlank() || isSessionBusy(sessId)) return null
+        return runCatching { messageProjector.loadHistory(sessId) }.getOrNull()
+    }
+    override suspend fun replaceActiveBranchMessages(targetSessionId: String?, messages: List<HarnessMessage>): Boolean {
+        val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value; if (sessId.isBlank()) return false
+        messageProjector.replaceAll(sessId, messages); return true
     }
 
     /** 编辑并重发指定用户消息 */

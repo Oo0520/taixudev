@@ -38,6 +38,12 @@ interface InteractiveSessionControl : SessionControl, QueuedPromptEditingControl
     fun regenerateLast(targetSessionId: String? = null)
     fun retryToolCall(toolCallId: String, targetSessionId: String? = null)
     suspend fun activateBranch(leafId: String?, targetSessionId: String? = null): Boolean
+    /** 重载当前活动分支消息流（会话内分支/消息候选切换后刷新，不触发摘要 LLM）。 */
+    suspend fun reloadActiveBranch(targetSessionId: String? = null): Boolean = false
+    /** 仅读取活动分支历史消息，不替换前台消息流（供候选切换原子更新投影）。 */
+    suspend fun loadActiveBranchMessages(targetSessionId: String? = null): List<HarnessMessage>? = null
+    /** 将已计算好的活动分支消息写回前台消息流（不重新读库）。 */
+    suspend fun replaceActiveBranchMessages(targetSessionId: String?, messages: List<HarnessMessage>): Boolean = false
     fun truncateAndResend(userMessageId: String, newText: String, targetSessionId: String? = null)
     suspend fun deleteMessage(messageId: String, targetSessionId: String? = null)
     fun removePendingMessage(index: Int, targetSessionId: String? = null)

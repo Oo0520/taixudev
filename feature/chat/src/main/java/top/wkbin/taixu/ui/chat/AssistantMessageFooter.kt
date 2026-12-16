@@ -16,6 +16,8 @@ import top.wkbin.taixu.ui.miuix.RuntimeTheme
 internal fun AssistantMessageFooter(message: AssistantText, prominent: Boolean, showRegenerate: Boolean,
     onRegenerate: () -> Unit, onCreateBranch: () -> Unit, onCopy: () -> Unit,
     variantSwitcher: MessageVariantSwitcher? = null, onSwitchVariant: (String) -> Unit = {}) {
+    val speech = LocalMessageSpeech.current
+    val speaking = speech?.speakingMessageId == message.id
     Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = if (prominent) 4.dp else 0.dp)) {
         AssistantNerdLine(message)
         Row(Modifier.fillMaxWidth(),
@@ -28,12 +30,31 @@ internal fun AssistantMessageFooter(message: AssistantText, prominent: Boolean, 
                 contentDescription = stringResource(R.string.chat_branch_from_here)) {
                 RuntimeIcon(RuntimeIconName.ChatBranch, Modifier.size(16.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
             }
+            if (speech != null && message.text.isNotBlank()) {
+                RuntimeIconButton(
+                    onClick = { speech.toggle(message.id, speechText(message.text)) },
+                    modifier = Modifier.size(32.dp),
+                    contentDescription = stringResource(
+                        if (speaking) R.string.chat_message_speech_stop else R.string.chat_message_speech_play,
+                    ),
+                ) {
+                    if (speaking) {
+                        SpeakingWaveIcon(Modifier.size(18.dp), RuntimeTheme.colorScheme.primary)
+                    } else {
+                        RuntimeIcon(
+                            RuntimeIconName.VolumeOn,
+                            Modifier.size(18.dp),
+                            RuntimeTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             if (prominent) {
+                Spacer(Modifier.weight(1f))
                 if (showRegenerate) RuntimeIconButton(onClick = onRegenerate, modifier = Modifier.size(32.dp),
                     contentDescription = stringResource(R.string.chat_regenerate)) {
                     RuntimeIcon(RuntimeIconName.Refresh, Modifier.size(16.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
                 }
-                MessageFeedbackAction(message.id)
             }
         }
         if (variantSwitcher != null) {

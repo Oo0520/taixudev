@@ -37,6 +37,7 @@ internal fun BranchGraphCanvas(
     val primary = RuntimeTheme.colorScheme.primary
     val onPrimary = RuntimeTheme.colorScheme.onPrimary
     val surface = RuntimeTheme.colorScheme.surface
+    val messageColor = RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.86f)
     val onSurface = RuntimeTheme.colorScheme.onSurface
     val onSurfaceVariant = RuntimeTheme.colorScheme.onSurfaceVariant
     val tertiary = RuntimeTheme.colorScheme.tertiary
@@ -144,6 +145,14 @@ internal fun BranchGraphCanvas(
                         ),
                     )
                 }
+                val msgLayout = textMeasurer.measure(
+                    text = node.lastUserMessage.ifBlank { "（暂无用户消息）" },
+                    style = TextStyle(fontSize = 10.sp, color = messageColor),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    constraints = Constraints(maxWidth = (nodeW - 24.dp.toPx()).toInt()),
+                )
+                drawText(msgLayout, topLeft = Offset(origin.x + 12.dp.toPx(), origin.y + 31.dp.toPx()))
                 val statsLayout = textMeasurer.measure(
                     text = statsById[node.laneName].orEmpty(),
                     style = TextStyle(fontSize = 10.sp, color = statsColor),
@@ -151,7 +160,7 @@ internal fun BranchGraphCanvas(
                     overflow = TextOverflow.Ellipsis,
                     constraints = Constraints(maxWidth = (nodeW - 24.dp.toPx()).toInt()),
                 )
-                drawText(statsLayout, topLeft = Offset(origin.x + 12.dp.toPx(), origin.y + 36.dp.toPx()))
+                drawText(statsLayout, topLeft = Offset(origin.x + 12.dp.toPx(), origin.y + 52.dp.toPx()))
             }
         }
     }

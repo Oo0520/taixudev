@@ -36,6 +36,7 @@ class RoomHarnessRuntimeRepository(
     }
 
     override suspend fun findLane(sessionId: String, laneName: String) = dao.findLane(sessionId, laneName)
+    override suspend fun upsertLane(lane: HarnessLaneEntity) { dao.upsertLane(lane) }
     override fun observeLanes(sessionId: String) = dao.observeLanes(sessionId)
 
     override suspend fun sessionBranchCursor(sessionId: String): SessionBranchCursor {

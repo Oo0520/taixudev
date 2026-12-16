@@ -155,6 +155,7 @@ fun ChatScreen(
     val onboardingPrivilege by viewModel?.privilegeOnboarding?.collectAsStateWithLifecycle() ?: previewStateOf(null)
     val attachmentsProcessing by viewModel?.attachmentsProcessing?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val notice by viewModel?.notice?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val pendingBranchUndo by viewModel?.pendingDeletedBranch?.collectAsStateWithLifecycle() ?: previewStateOf(null)
     val canManualCompact by viewModel?.canManualCompact?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val compactingContext by viewModel?.compactingContext?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val subagentResult by viewModel?.subagentResult?.collectAsStateWithLifecycle() ?: previewStateOf(null)
@@ -178,10 +179,11 @@ fun ChatScreen(
     rememberProgrammaticScrollGuard(listState)
     val context = LocalContext.current
     val currentSession = remember(sessions, currentSessionId) { sessions.firstOrNull { it.id == currentSessionId } }
-    val activeModel = remember(models, modelGroups, currentSession) {
-        resolveEffectiveSessionModel(models, modelGroups, currentSession)
-    }
-    val currentApprovalMode = remember(currentSession?.approvalMode) { ApprovalMode.fromId(currentSession?.approvalMode) }
+    val effectiveModel by viewModel?.effectiveSessionModel?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val fallbackModel = remember(models, modelGroups, currentSession) { resolveEffectiveSessionModel(models, modelGroups, currentSession) }
+    val activeModel = effectiveModel ?: fallbackModel
+    val effectiveApproval by viewModel?.effectiveApprovalMode?.collectAsStateWithLifecycle() ?: previewStateOf(ApprovalMode.FULL_ACCESS)
+    val currentApprovalMode = effectiveApproval
     val currentRunMode = remember(currentSession?.runMode) { RunMode.fromId(currentSession?.runMode) }
     val activeWorkspaceProject = remember(workspace, workspaces) {
         workspaces.firstOrNull { it.linuxPath == workspace }
@@ -524,7 +526,7 @@ fun ChatScreen(
 
     if (showBranches) {
         ConversationBranchGraphSheet(
-            nodes = branchTree, running = running,
+            nodes = branchTree, running = running, pendingUndo = pendingBranchUndo, onUndoDelete = { viewModel?.undoDeletedBranch() },
             onDismiss = { showBranches = false },
             onSwitch = { lane -> viewModel?.switchBranch(lane); showBranches = false },
             onCreateChild = { parent, name -> viewModel?.createChildBranch(parent, name) },

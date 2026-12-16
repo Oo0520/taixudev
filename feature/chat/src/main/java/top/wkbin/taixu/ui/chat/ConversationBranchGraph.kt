@@ -1,7 +1,16 @@
 package top.wkbin.taixu.ui.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -38,11 +47,14 @@ internal fun ConversationBranchGraphSheet(
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     onFork: (String, String) -> Unit,
+    pendingUndo: top.wkbin.taixu.harness.session.DeletedBranchSnapshot? = null,
+    onUndoDelete: () -> Unit = {},
 ) {
+    val displayNodes = if (pendingUndo == null) nodes else nodes.filter { it.laneName != pendingUndo.lane.name }
     var selectedLane by rememberSaveable { mutableStateOf<String?>(null) }
     var menuLane by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<BranchNodeDialog?>(null) }
-    val root = nodes.firstOrNull { it.kind == ConversationBranchKind.MAIN }
+    val root = displayNodes.firstOrNull { it.kind == ConversationBranchKind.MAIN }
     val statsTemplate = stringResource(R.string.chat_branch_node_stats)
     val density = LocalDensity.current
 
@@ -55,12 +67,9 @@ internal fun ConversationBranchGraphSheet(
     ) {
         val headerPadding = LocalSheetHeaderPadding.current.calculateTopPadding()
         val sheetHeight = (headerPadding + branchGraphContentHeight(nodes, density) + 28.dp).coerceAtLeast(320.dp)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(sheetHeight),
-        ) {
-            if (nodes.isEmpty()) {
+        Box(Modifier.fillMaxWidth().height(sheetHeight)) {
+            Column(Modifier.fillMaxSize()) {
+            if (displayNodes.isEmpty()) {
                 Text(
                     stringResource(R.string.chat_no_branches),
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = headerPadding + 20.dp, bottom = 20.dp),
@@ -68,7 +77,7 @@ internal fun ConversationBranchGraphSheet(
                 )
             } else {
                 BranchGraphViewport(
-                    nodes = nodes,
+                    nodes = displayNodes,
                     statsTemplate = statsTemplate,
                     topInset = headerPadding,
                     selectedLane = selectedLane,
@@ -88,6 +97,19 @@ internal fun ConversationBranchGraphSheet(
                     onCreateChildNode = { dialog = BranchNodeDialog.Child(it.laneName) },
                     onForkNode = { dialog = BranchNodeDialog.Fork(it.laneName, it.name) },
                     onDeleteNode = { dialog = BranchNodeDialog.Delete(it.laneName, it.name) },
+                )
+            }
+            }
+            if (pendingUndo != null) {
+                Text(
+                    stringResource(R.string.chat_branch_deleted) + " · " + stringResource(R.string.chat_branch_undo),
+                    style = RuntimeTheme.typography.bodySmall,
+                    color = RuntimeTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(RuntimeTheme.colorScheme.surface.copy(alpha = 0.92f))
+                        .clickable(onClick = onUndoDelete)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }

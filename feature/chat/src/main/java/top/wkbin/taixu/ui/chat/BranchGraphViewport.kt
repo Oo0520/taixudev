@@ -99,7 +99,7 @@ internal fun BranchGraphViewport(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val nodeWidth: Dp = 164.dp
-    val nodeHeight: Dp = 68.dp
+    val nodeHeight: Dp = 80.dp
     val siblingGap: Dp = 18.dp
     val levelGap: Dp = 34.dp
     val padding: Dp = 20.dp
@@ -304,7 +304,7 @@ internal fun BranchGraphViewport(
 /** 自适应抽屉高度用：按当前树深度/节点宽高计算布局高度（dp）。 */
 internal fun branchGraphContentHeight(nodes: List<BranchTreeNode>, density: Density): Dp {
     if (nodes.isEmpty()) return 0.dp
-    val layout = computeVerticalTreeLayout(nodes, density, 164.dp, 68.dp, 18.dp, 34.dp, 20.dp)
+    val layout = computeVerticalTreeLayout(nodes, density, 164.dp, 80.dp, 18.dp, 34.dp, 20.dp)
     return with(density) { layout.height.toDp() }
 }
 

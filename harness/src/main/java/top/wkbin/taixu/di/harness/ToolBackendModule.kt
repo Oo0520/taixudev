@@ -263,6 +263,7 @@ internal val toolBackendModule = module {
             linuxEnvironmentManager = get(),
             approvalRepository = get(),
             sessionDao = get(),
+            runtimeRepository = get(),
             mcpManager = get(),
             mcpToolPolicy = get(),
             eventBus = get(),

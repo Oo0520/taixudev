@@ -329,7 +329,7 @@
     <string name="chat_branch_graph_hint_switch">Double-tap branch · Switch</string>
     <string name="chat_branch_graph_hint_menu">Long-press branch · Menu</string>
     <string name="chat_branch_graph_hint_pan">Drag to pan · Pinch to zoom</string>
-    <string name="chat_branch_node_stats">%1$d messages · %2$d tool calls</string>
+    <string name="chat_branch_node_stats">💬 %1$d  ·  🔧 %2$d</string>
     <string name="chat_branch_locate_current">Locate current</string>
     <string name="chat_branch_enter">Open branch</string>
     <string name="chat_branch_rename">Rename</string>
@@ -338,6 +338,8 @@
     <string name="chat_branch_to_session_desc">Copies this branch\'s current context into a new chat shown in the sidebar. The original branch stays unchanged.</string>
     <string name="chat_branch_to_session_confirm">Create &amp; open</string>
     <string name="chat_branch_delete">Delete branch</string>
+    <string name="chat_branch_deleted">Branch deleted</string>
+    <string name="chat_branch_undo">Undo</string>
     <string name="chat_branch_delete_desc">Delete "%1$s"? Child branches will be reparented; message history is kept.</string>
     <!-- Tool retry -->
     <string name="chat_retry_from_tool">Retry from this tool</string>

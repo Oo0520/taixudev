@@ -27,6 +27,7 @@ import top.wkbin.taixu.harness.environment.SessionExecutionEnvironments
 import top.wkbin.taixu.harness.environment.executionOutputRedactor
 import top.wkbin.taixu.harness.environment.redactExecutionOutput
 import top.wkbin.taixu.harness.events.HarnessEvent
+import top.wkbin.taixu.harness.session.toLaneRunOverride
 import top.wkbin.taixu.harness.events.HarnessEventBus
 import top.wkbin.taixu.harness.mcp.McpManager
 import top.wkbin.taixu.harness.mcp.McpToolCallPolicy
@@ -67,6 +68,7 @@ class ToolExecutor(
     private val linuxEnvironmentManager: LinuxEnvironmentManager? = null,
     private val approvalRepository: AgentApprovalRepository? = null,
     private val sessionDao: HarnessSessionRepository? = null,
+    private val runtimeRepository: top.wkbin.taixu.core.database.HarnessRuntimeRepository? = null,
     private val mcpManager: McpManager? = null,
     private val mcpToolPolicy: McpToolCallPolicy? = null,
     private val eventBus: HarnessEventBus? = null,
@@ -168,8 +170,13 @@ class ToolExecutor(
                 val repository = approvalRepository
                 // 一次查询同时取审批模式与运行意图（两级：会话级优先，回落全局默认）。
                 val session = sessionDao?.findById(sessionId)
+                val laneOverride = runtimeRepository?.let { repo ->
+                    session?.activeLaneName?.takeIf { it != top.wkbin.taixu.harness.session.SessionTreeStore.MAIN_LANE }?.let { lane ->
+                        repo.findLane(sessionId, lane)?.let { it.toLaneRunOverride() }
+                    }
+                }
                 val sessionMode = session?.approvalMode?.let(ApprovalMode::fromId)
-                val mode = sessionMode ?: repository?.currentMode() ?: ApprovalMode.FULL_ACCESS
+                val mode = laneOverride?.approvalMode?.let(ApprovalMode::fromId) ?: sessionMode ?: repository?.currentMode() ?: ApprovalMode.FULL_ACCESS
                 val runMode = session?.runMode?.let(RunMode::fromId) ?: repository?.currentRunMode() ?: RunMode.BUILD
                 // PLAN 只读模式与审批模式正交：命中即硬拒绝，不进审批队列（用户没打算执行，
                 // 弹审批卡只是噪音）。子智能体 Lane 复用父会话 id（见 SubagentLaneRunner），

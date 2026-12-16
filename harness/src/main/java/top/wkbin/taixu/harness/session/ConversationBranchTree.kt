@@ -5,6 +5,43 @@ import kotlinx.coroutines.flow.first
 import top.wkbin.taixu.core.database.HarnessLaneEntity
 import top.wkbin.taixu.core.database.HarnessRuntimeRepository
 
+/** 非 main 分支的模型/推理覆盖；null 表示继承会话。 */
+data class LaneRunOverride(
+    val modelId: String?,
+    val modelVariant: String?,
+    val reasoningMode: String?,
+    val reasoningEffort: String?,
+    val approvalMode: String? = null,
+)
+
+data class DeletedBranchSnapshot(
+    val lane: top.wkbin.taixu.core.database.HarnessLaneEntity,
+    val childParents: Map<String, String?>,
+)
+
+private const val LANE_OVERRIDE_PREFIX = "x1:"
+
+internal fun encodeLaneRunOverride(variant: String?, mode: String?, effort: String?, approvalMode: String? = null): String {
+    if (variant.isNullOrBlank() && mode.isNullOrBlank() && effort.isNullOrBlank() && approvalMode.isNullOrBlank()) return "off"
+    val sep = 0x1f.toChar().toString()
+    return LANE_OVERRIDE_PREFIX + listOf(variant.orEmpty(), mode.orEmpty(), effort.orEmpty(), approvalMode.orEmpty()).joinToString(sep)
+}
+
+fun top.wkbin.taixu.core.database.HarnessLaneEntity.toLaneRunOverride(): LaneRunOverride? {
+    val hasModel = !modelId.isNullOrBlank()
+    val raw = thinkingLevel
+    if (!raw.startsWith(LANE_OVERRIDE_PREFIX)) {
+        return if (hasModel) LaneRunOverride(modelId, null, null, null, null) else null
+    }
+    val parts = raw.removePrefix(LANE_OVERRIDE_PREFIX).split("")
+    val variant = parts.getOrNull(0)?.takeIf { it.isNotBlank() }
+    val mode = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
+    val effort = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
+    val approval = parts.getOrNull(3)?.takeIf { it.isNotBlank() }
+    if (!hasModel && variant == null && mode == null && effort == null && approval == null) return null
+    return LaneRunOverride(modelId?.takeIf { it.isNotBlank() }, variant, mode, effort, approval)
+}
+
 /** 分支树画布节点：一个手动分支（或根 main）为一个节点。 */
 data class BranchTreeNode(
     val laneName: String,
@@ -22,6 +59,8 @@ data class BranchTreeNode(
     /** 当前分支路径上的工具调用数（customType=tool_call）。 */
     val toolCallCount: Int,
     val updatedAt: Long,
+    /** 该分支路径上最近一条用户消息（节点卡片预览，过长由 UI 省略）。 */
+    val lastUserMessage: String = "",
 )
 
 /**
@@ -53,7 +92,7 @@ class ConversationBranchTreeService(
         val headers = repository.listEntryHeaders(sessionId)
         val headerMap = headers.associateBy { it.id }
 
-        fun nodeFor(
+        suspend fun nodeFor(
             lane: HarnessLaneEntity?,
             laneName: String,
             displayName: String,
@@ -62,6 +101,9 @@ class ConversationBranchTreeService(
             updatedAt: Long,
         ): BranchTreeNode {
             val path = if (leafId == null) emptyList() else BranchHeaderTree.buildPath(leafId, headerMap)
+            val lastUser = if (leafId == null) "" else repository.branchTail(sessionId, leafId, 40).asReversed()
+                .firstNotNullOfOrNull { entry -> runCatching { treeStore.decode(entry) }.getOrNull() as? top.wkbin.taixu.harness.UserMessage }
+                ?.text?.replace('\n', ' ')?.trim()?.take(120).orEmpty()
             return BranchTreeNode(
                 laneName = laneName,
                 name = displayName,
@@ -74,6 +116,7 @@ class ConversationBranchTreeService(
                 messageCount = path.count { it.entryType == "message" },
                 toolCallCount = path.count { it.customType == "tool_call" },
                 updatedAt = path.lastOrNull()?.createdAt ?: updatedAt,
+                lastUserMessage = lastUser,
             )
         }
 
@@ -198,6 +241,56 @@ class ConversationBranchTreeService(
             repository.setLaneParentName(sessionId, child.name, parent)
         }
         return repository.deleteLane(sessionId, laneName)
+    }
+
+    suspend fun activeLaneRunOverride(sessionId: String): LaneRunOverride? {
+        val active = activeLaneName(sessionId)
+        if (active == SessionTreeStore.MAIN_LANE) return null
+        return repository.findLane(sessionId, active)?.toLaneRunOverride()
+    }
+
+    suspend fun setActiveLaneRunOverride(
+        sessionId: String,
+        modelId: String?,
+        modelVariant: String?,
+        reasoningMode: String?,
+        reasoningEffort: String?,
+        approvalMode: String? = null,
+    ): Boolean {
+        val active = activeLaneName(sessionId)
+        if (active == SessionTreeStore.MAIN_LANE) return false
+        val lane = repository.findLane(sessionId, active) ?: return false
+        repository.upsertLane(
+            lane.copy(
+                modelId = modelId?.trim()?.takeIf { it.isNotEmpty() },
+                thinkingLevel = encodeLaneRunOverride(modelVariant, reasoningMode, reasoningEffort, approvalMode),
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+        return true
+    }
+
+    suspend fun deleteBranchSnapshot(sessionId: String, laneName: String): DeletedBranchSnapshot? {
+        if (!laneName.startsWith(BRANCH_PREFIX)) return null
+        val lanes = repository.observeLanes(sessionId).first()
+        val lane = lanes.firstOrNull { it.name == laneName } ?: return null
+        if (activeLaneName(sessionId) == laneName || lane.currentOperationId != null) return null
+        val parent = lane.parentName?.takeIf {
+            it == SessionTreeStore.MAIN_LANE || (lanes.any { l -> l.name == it } && it != laneName)
+        } ?: SessionTreeStore.MAIN_LANE
+        val children = lanes.filter { it.parentName == laneName }
+        children.forEach { child -> repository.setLaneParentName(sessionId, child.name, parent) }
+        if (!repository.deleteLane(sessionId, laneName)) return null
+        return DeletedBranchSnapshot(lane, children.associate { it.name to it.parentName })
+    }
+
+    suspend fun restoreDeletedBranch(snapshot: DeletedBranchSnapshot): Boolean {
+        val lane = snapshot.lane
+        repository.upsertLane(lane.copy(updatedAt = System.currentTimeMillis()))
+        snapshot.childParents.forEach { (child, oldParent) ->
+            repository.setLaneParentName(lane.sessionId, child, oldParent)
+        }
+        return true
     }
 
     companion object {

@@ -43,6 +43,9 @@ import top.wkbin.taixu.harness.session.ConversationBranchKind
 import top.wkbin.taixu.harness.session.LaneManager
 import top.wkbin.taixu.harness.session.BranchTreeNode
 import top.wkbin.taixu.harness.session.ConversationBranchTreeService
+import top.wkbin.taixu.harness.session.toLaneRunOverride
+import top.wkbin.taixu.harness.session.SessionTreeStore
+import top.wkbin.taixu.harness.session.LaneRunOverride
 import top.wkbin.taixu.harness.session.MessageVariantService
 import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 import top.wkbin.taixu.harness.checkpoint.SessionForkConversationRewinder
@@ -494,7 +497,10 @@ class ChatViewModel(
         val sessionId = currentSessionId.value
         if (sessionId.isBlank()) return
         viewModelScope.launch {
-            sessionDao.setApprovalMode(sessionId, mode.id, System.currentTimeMillis())
+            if (branchTreeService.activeLaneName(sessionId) != SessionTreeStore.MAIN_LANE) {
+                val old = branchTreeService.activeLaneRunOverride(sessionId)
+                branchTreeService.setActiveLaneRunOverride(sessionId, old?.modelId, old?.modelVariant, old?.reasoningMode, old?.reasoningEffort, mode.id)
+            } else sessionDao.setApprovalMode(sessionId, mode.id, System.currentTimeMillis())
         }
     }
 
@@ -512,12 +518,29 @@ class ChatViewModel(
     val modelGroups: StateFlow<List<ModelGroup>> = modelGroupRepository.observeGroups()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 当前会话绑定的模型档案或故障转移组。占用圆环 / 压缩预算跟会话走。 */
-    private val sessionBoundModel: StateFlow<AiModelEntity?> = combine(
-        models, modelGroups, sessions, currentSessionId,
-    ) { currentModels, currentGroups, currentSessions, sessionId ->
-        resolveEffectiveSessionModel(currentModels, currentGroups, currentSessions.firstOrNull { it.id == sessionId })
+    private val activeLaneRunOverride: StateFlow<LaneRunOverride?> = combine(sessions, currentSessionId) { list, id ->
+        id to (list.firstOrNull { it.id == id }?.activeLaneName ?: SessionTreeStore.MAIN_LANE)
+    }.flatMapLatest { (sessionId, laneName) ->
+        if (sessionId.isBlank() || laneName == SessionTreeStore.MAIN_LANE) flowOf(null)
+        else runtimeRepository.observeLanes(sessionId).map { lanes -> lanes.firstOrNull { it.name == laneName }?.toLaneRunOverride() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 当前会话绑定的模型档案或故障转移组。占用圆环 / 压缩预算跟会话走；活动分支可覆盖模型/推理。 */
+    val effectiveSessionModel: StateFlow<AiModelEntity?> = combine(
+        models, modelGroups, sessions, currentSessionId, activeLaneRunOverride,
+    ) { currentModels, currentGroups, currentSessions, sessionId, laneOverride ->
+        val session = currentSessions.firstOrNull { it.id == sessionId }
+        val effectiveSession = if (laneOverride?.modelId != null) session?.copy(modelId = laneOverride.modelId, modelVariant = laneOverride.modelVariant) else session
+        val base = resolveEffectiveSessionModel(currentModels, currentGroups, effectiveSession)
+        if (base != null && laneOverride != null && (laneOverride.reasoningMode != null || laneOverride.reasoningEffort != null)) base.copy(
+            reasoningMode = laneOverride.reasoningMode ?: base.reasoningMode,
+            reasoningEffort = laneOverride.reasoningEffort ?: base.reasoningEffort,
+        ) else base
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val effectiveApprovalMode: StateFlow<ApprovalMode> = combine(sessions, currentSessionId, activeLaneRunOverride) { list, id, override ->
+        ApprovalMode.fromId(override?.approvalMode ?: list.firstOrNull { it.id == id }?.approvalMode)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ApprovalMode.FULL_ACCESS)
 
     val workspaceCatalog = workspaceCatalogSource.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionWorkspaceCatalogState())
     val workspaces = workspaceCatalog.map { it.projects }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -572,7 +595,7 @@ class ChatViewModel(
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     val contextUsage: StateFlow<ContextUsage> = combine(
         messages.sample(200),
-        sessionBoundModel,
+        effectiveSessionModel,
         settingsDataStore.contextBudgetTokens,
     ) { currentMessages, boundModel, defaultBudget ->
         ContextUsageInputs(
@@ -1068,6 +1091,9 @@ class ChatViewModel(
     fun createChildBranch(parentLaneName: String, displayName: String) = branchController.createChildBranch(parentLaneName, displayName)
     fun renameBranch(laneName: String, displayName: String) = branchController.renameBranch(laneName, displayName)
     fun deleteBranch(laneName: String) = branchController.deleteBranch(laneName)
+    val branchDeletedEvents = branchController.branchDeletedEvents
+    val pendingDeletedBranch = branchController.pendingDeletedBranch
+    fun undoDeletedBranch() = branchController.undoDeletedBranch()
     fun switchMessageVariant(rootId: String) = branchController.switchMessageVariant(rootId)
     fun forkToNewSession(laneName: String, title: String) = branchController.forkToNewSession(laneName, title)
 
@@ -1264,7 +1290,10 @@ class ChatViewModel(
         _providerModelDiscoveryError.value = null
         viewModelScope.launch {
             val sessionId = currentSessionId.value.takeIf { it.isNotBlank() } ?: return@launch
-            sessionModelSwitcher.switchModel(sessionId, id, subModel, compactIfNeeded = !running.value)
+            if (branchTreeService.activeLaneName(sessionId) != SessionTreeStore.MAIN_LANE) {
+                val old = branchTreeService.activeLaneRunOverride(sessionId)
+                branchTreeService.setActiveLaneRunOverride(sessionId, id, subModel, old?.reasoningMode, old?.reasoningEffort, old?.approvalMode)
+            } else sessionModelSwitcher.switchModel(sessionId, id, subModel, compactIfNeeded = !running.value)
         }
     }
 
@@ -1318,14 +1347,23 @@ class ChatViewModel(
         _providerModelDiscoveryError.value = null
         viewModelScope.launch {
             val sessionId = currentSessionId.value.takeIf { it.isNotBlank() } ?: return@launch
-            sessionModelSwitcher.switchModel(sessionId, profileId, trimmed, compactIfNeeded = !running.value)
+            if (branchTreeService.activeLaneName(sessionId) != SessionTreeStore.MAIN_LANE) {
+                val old = branchTreeService.activeLaneRunOverride(sessionId)
+                branchTreeService.setActiveLaneRunOverride(sessionId, profileId, trimmed, old?.reasoningMode, old?.reasoningEffort, old?.approvalMode)
+            } else sessionModelSwitcher.switchModel(sessionId, profileId, trimmed, compactIfNeeded = !running.value)
             closeProviderModelPicker()
         }
     }
 
     fun updateActiveModelReasoning(mode: String?, effort: String?) {
         viewModelScope.launch {
-            val sessionModelId = currentSessionId.value.takeIf { it.isNotBlank() }?.let { sessionDao.findById(it)?.modelId }
+            val sessionId = currentSessionId.value.takeIf { it.isNotBlank() } ?: return@launch
+            if (branchTreeService.activeLaneName(sessionId) != SessionTreeStore.MAIN_LANE) {
+                val old = branchTreeService.activeLaneRunOverride(sessionId)
+                branchTreeService.setActiveLaneRunOverride(sessionId, old?.modelId, old?.modelVariant, mode, effort, old?.approvalMode)
+                return@launch
+            }
+            val sessionModelId = sessionDao.findById(sessionId)?.modelId
             val profile = resolveUnderlyingProfileForReasoning(models.value, modelGroups.value, sessionModelId) ?: return@launch
             aiModelDao.updateReasoning(profile.id, mode, effort)
         }

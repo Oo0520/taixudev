@@ -60,6 +60,12 @@ class SessionTreeStore(
         synchronized(decodedBranches) { decodedBranches.clear() }
     }
 
+    suspend fun findLane(sessionId: String, laneName: String): top.wkbin.taixu.core.database.HarnessLaneEntity? = try {
+        repository.findLane(sessionId, laneName)
+    } catch (_: Exception) {
+        null
+    }
+
     suspend fun ensureMainLane(sessionId: String) {
         repository.ensureLane(sessionId, MAIN_LANE)
     }

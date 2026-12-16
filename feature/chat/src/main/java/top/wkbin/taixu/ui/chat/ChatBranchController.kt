@@ -13,9 +13,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import top.wkbin.taixu.core.database.HarnessRuntimeRepository
 import top.wkbin.taixu.core.database.HarnessSessionEntity
@@ -69,6 +73,11 @@ class ChatBranchController(
     private val notice: (String) -> Unit,
 ) {
     private val refresh = MutableStateFlow(0)
+    private val _branchDeletedEvents = MutableSharedFlow<top.wkbin.taixu.harness.session.DeletedBranchSnapshot>(extraBufferCapacity = 1)
+    val branchDeletedEvents: SharedFlow<top.wkbin.taixu.harness.session.DeletedBranchSnapshot> = _branchDeletedEvents.asSharedFlow()
+    private val _pendingDeletedBranch = MutableStateFlow<top.wkbin.taixu.harness.session.DeletedBranchSnapshot?>(null)
+    val pendingDeletedBranch: StateFlow<top.wkbin.taixu.harness.session.DeletedBranchSnapshot?> = _pendingDeletedBranch.asStateFlow()
+    private var pendingDeletedToken = 0
     private val messageRevision = harnessLoop.messages
         .map { list -> list.size to list.lastOrNull()?.id }
         .distinctUntilChanged()
@@ -248,14 +257,35 @@ class ChatBranchController(
         }
         scope.launch {
             try {
-                if (!branchTreeService.deleteBranch(sessionId, laneName)) {
+                val snapshot = branchTreeService.deleteBranchSnapshot(sessionId, laneName)
+                if (snapshot == null) {
                     notice("无法删除：当前分支或运行中的分支不能删除")
+                } else {
+                    _pendingDeletedBranch.value = snapshot
+                    val token = ++pendingDeletedToken
+                    _branchDeletedEvents.tryEmit(snapshot)
+                    launch {
+                        delay(8_000)
+                        if (pendingDeletedToken == token) _pendingDeletedBranch.value = null
+                    }
                 }
                 refresh.value++
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
                 notice("删除分支失败：${e.message ?: "unknown"}")
+            }
+        }
+    }
+
+    fun undoDeletedBranch() {
+        scope.launch {
+            val snapshot = _pendingDeletedBranch.value ?: return@launch
+            _pendingDeletedBranch.value = null
+            pendingDeletedToken++
+            if (branchTreeService.restoreDeletedBranch(snapshot)) {
+                notice("已恢复分支")
+                refresh.value++
             }
         }
     }

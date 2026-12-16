@@ -19,7 +19,7 @@ enum class RuntimeIconName {
     NavDashboard, NavMessage, NavRepository, NavSettings,
     Refresh, Shield, Storage, Globe, Trash, Close, Check, Alert, Logs,
     Download, Play, Stop, More, Plus, Chat, List, Copy,
-    Folder, File, Code, Edit, Save, ArrowUp, Cpu, Search, Info,
+    Folder, File, Code, Edit, Save, ArrowUp, Cpu, Search, MyLocation, Info,
     Image, Attach, VolumeOn, VolumeOff,
     // 官方精准品牌与系统/框架 Logo
     Linux, Debian, Ubuntu, Arch, Kali, Fedora, Alpine, Void,
@@ -29,7 +29,7 @@ enum class RuntimeIconName {
     Brain, Sparkles, Vibrate, FolderDownload, Document, SdCard, Server, Compress,
     Prompt, Wrench, Model, Network, Community, FolderOpen, Speed, Cable, Admin, Link,
     Reverse, PowerSettingsNew, Visibility, VisibilityOff, Sponsor, Mail,
-    GitBranch, GitCommit, Alarm,
+    GitBranch, ChatBranch, GitCommit, Alarm,
     Phone, Bookmark, Checklist, StickyNote, History, Hammer, BookOpen,
     Menu, Sessions, PanelLeftClose, PanelRightOpen, WriteDocument,
     Camera, Send,
@@ -151,6 +151,7 @@ internal fun runtimeIconRes(name: RuntimeIconName): Int = when (name) {
         RuntimeIconName.Send -> R.drawable.components_ic_arrowup
         RuntimeIconName.Cpu -> R.drawable.components_ic_cpu
         RuntimeIconName.Search -> R.drawable.components_ic_search
+        RuntimeIconName.MyLocation -> R.drawable.components_ic_mylocation
         RuntimeIconName.Info -> R.drawable.components_ic_info
         RuntimeIconName.Camera -> R.drawable.components_ic_camera
         RuntimeIconName.Image -> R.drawable.components_ic_image
@@ -206,6 +207,7 @@ internal fun runtimeIconRes(name: RuntimeIconName): Int = when (name) {
         RuntimeIconName.Sponsor -> R.drawable.components_ic_sponsor
         RuntimeIconName.Mail -> R.drawable.components_ic_mail
         RuntimeIconName.GitBranch -> R.drawable.components_ic_gitbranch
+        RuntimeIconName.ChatBranch -> R.drawable.components_ic_chatbranch
         RuntimeIconName.GitCommit -> R.drawable.components_ic_gitcommit
         RuntimeIconName.Alarm -> R.drawable.components_ic_alarm
         RuntimeIconName.Phone -> R.drawable.components_ic_phone

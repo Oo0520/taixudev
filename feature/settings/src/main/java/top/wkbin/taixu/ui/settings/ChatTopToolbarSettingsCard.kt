@@ -157,7 +157,7 @@ private fun ChatTopToolbarAction.settingsIcon(): RuntimeIconName = when (this) {
     ChatTopToolbarAction.REPOSITORY -> RuntimeIconName.GitBranch
     ChatTopToolbarAction.SPEECH -> RuntimeIconName.VolumeOn
     ChatTopToolbarAction.RUN_MODE -> RuntimeIconName.Code
-    ChatTopToolbarAction.BRANCHES -> RuntimeIconName.GitBranch
+    ChatTopToolbarAction.BRANCHES -> RuntimeIconName.ChatBranch
     ChatTopToolbarAction.RUNTIME -> RuntimeIconName.Logs
     ChatTopToolbarAction.TOOLCHAIN -> RuntimeIconName.Wrench
     ChatTopToolbarAction.REASONING -> RuntimeIconName.Sparkles

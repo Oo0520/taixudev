@@ -196,6 +196,7 @@ fun ModalBottomSheet(
     startAction: (@Composable () -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
     scrollState: ScrollState? = null,
+    forceHeaderProgressiveBlur: Boolean = false,
     consumeHeaderPaddingInContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -256,7 +257,14 @@ fun ModalBottomSheet(
                 { CompositionLocalProvider(LocalRuntimeGlassTopBar provides true, content = action) }
             },
             progressiveBlur = hasHeader,
-            scrollOffset = scrollState?.let { state -> { state.value.toFloat() } },
+            scrollOffset = when {
+                scrollState != null -> {
+                    val state = scrollState
+                    { state.value.toFloat() }
+                }
+                forceHeaderProgressiveBlur -> { { 1f } }
+                else -> null
+            },
             onDismissRequest = dismiss,
             onDismissFinished = dismissFinished,
             insideMargin = insideMargin,

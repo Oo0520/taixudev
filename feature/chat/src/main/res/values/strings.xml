@@ -348,6 +348,23 @@
     <string name="chat_branch_name_placeholder">例如：尝试另一种方案</string>
     <string name="chat_create_and_switch">创建并切换</string>
     <string name="chat_branch_default_name">新分支</string>
+    <!-- 分支树画布 -->
+    <string name="chat_branch_graph_title">分支树</string>
+    <string name="chat_branch_graph_description">节点为手动创建的分支（根为当前会话）。重新生成/编辑消息属于消息候选，不出现在这里。</string>
+    <string name="chat_branch_graph_hint_fit">双击空白 · 自适应</string>
+    <string name="chat_branch_graph_hint_switch">双击分支 · 切换</string>
+    <string name="chat_branch_graph_hint_menu">长按分支 · 菜单</string>
+    <string name="chat_branch_graph_hint_pan">拖动平移 · 双指缩放</string>
+    <string name="chat_branch_node_stats">%1$d 条消息 · %2$d 次工具调用</string>
+    <string name="chat_branch_locate_current">定位当前</string>
+    <string name="chat_branch_enter">进入该分支</string>
+    <string name="chat_branch_rename">重命名</string>
+    <string name="chat_branch_new_child">新建子分支</string>
+    <string name="chat_branch_to_session">转为新会话</string>
+    <string name="chat_branch_to_session_desc">将把该分支当前上下文复制为一条新会话（显示在侧栏），原分支保持不变。</string>
+    <string name="chat_branch_to_session_confirm">创建并打开</string>
+    <string name="chat_branch_delete">删除分支</string>
+    <string name="chat_branch_delete_desc">删除「%1$s」？其子分支会挂到父节点，历史消息保留。</string>
     <!-- 工具重试 -->
     <string name="chat_retry_from_tool">重试此步</string>
     <string name="chat_regenerate">重新生成</string>

@@ -132,6 +132,7 @@ fun ChatScreen(
     val queuedPrompts by viewModel?.queuedPrompts?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val sendMode by viewModel?.sendMode?.collectAsStateWithLifecycle() ?: previewStateOf(ComposerSendMode.NEXT_RUN)
     val branches by viewModel?.branches?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val branchTree by viewModel?.branchTree?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList()); val messageVariants by viewModel?.messageVariants?.collectAsStateWithLifecycle() ?: previewStateOf(emptyMap())
     val runtimeEvents by viewModel?.runtimeEvents?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val currentSessionId = (viewModel?.currentSessionId?.collectAsStateWithLifecycle() ?: previewStateOf("")).value
     val sessionRunStates by viewModel?.sessionRunStates?.collectAsStateWithLifecycle() ?: previewStateOf(emptyMap())
@@ -176,7 +177,6 @@ fun ChatScreen(
     // "entered drag with non-zero pending scroll" 校验闪退。
     rememberProgrammaticScrollGuard(listState)
     val context = LocalContext.current
-
     val currentSession = remember(sessions, currentSessionId) { sessions.firstOrNull { it.id == currentSessionId } }
     val activeModel = remember(models, modelGroups, currentSession) {
         resolveEffectiveSessionModel(models, modelGroups, currentSession)
@@ -194,7 +194,6 @@ fun ChatScreen(
         runCatching { DistributionCatalog.require(activeDistroId).displayName }
             .getOrDefault(activeDistroId)
     }
-
     // 性能：不再直接依赖 `messages` 整个 list 引用（流式输出时每个 token 块都会换新引用，
     // 导致这几处 O(n) 派生每帧重算）。改为依赖「由消息列表推导出的、真正影响结果的稳定键」。
     val toolResults = remember(
@@ -212,8 +211,7 @@ fun ChatScreen(
         messages.filterIsInstance<AssistantText>().lastOrNull()?.id
     }
     val liveThinkingMessageId = lastAssistantMessageId
-    val currentBranch = remember(branches) { branches.firstOrNull { it.isCurrent } }
-
+    val currentBranch = remember(branchTree) { branchTree.firstOrNull { it.isCurrent }?.toConversationBranch() }
     // Agent 联动：上次访问「仓库」页之后 agent 又写过文件（write/edit/base/process），
     // 则工作条「仓库」入口高亮，提示有新改动可提交；进入仓库页即熄灭。
     var lastRepositoryVisitAt by rememberSaveable { mutableStateOf(0L) }
@@ -222,7 +220,6 @@ fun ChatScreen(
             call.createdAt > lastRepositoryVisitAt && call.tool in REPOSITORY_HIGHLIGHT_TOOLS
         }
     }
-
     val isImeVisible = WindowInsets.isImeVisible
     val coroutineScope = rememberCoroutineScope()
     val markdownExporter = rememberMarkdownExporter(messages) // 写 cacheDir/exports 后经 FileProvider 走系统分享
@@ -250,12 +247,16 @@ fun ChatScreen(
     // 仅当用户本来就停在底部附近时才跟随输出滚动；上滑阅读历史时不打扰，
     // 重新滑回底部（或新发消息）后恢复自动跟随。
     var lastSeenMessageCount by remember { mutableStateOf(messages.size) }
+    var lastSeenLastMessageId by remember { mutableStateOf(messages.lastOrNull()?.id) }
     LaunchedEffect(messages.size, lastMessageSignature) {
+        val lastId = messages.lastOrNull()?.id
+        val reposition = initialPositionedSessionKey != currentSessionKey
         val userSent = messages.size > lastSeenMessageCount && messages.lastOrNull() is UserMessage
-        lastSeenMessageCount = messages.size
-        if (messages.isNotEmpty()) {
+        val variantSwitch = !running && !userSent && !reposition && lastId != lastSeenLastMessageId
+        lastSeenMessageCount = messages.size; lastSeenLastMessageId = lastId
+        if (messages.isNotEmpty() && !variantSwitch) {
             delay(30)
-            val reposition = initialPositionedSessionKey != currentSessionKey; if (reposition) initialPositionedSessionKey = currentSessionKey
+            if (reposition) initialPositionedSessionKey = currentSessionKey
             if (reposition || followLatest || userSent) listState.safeScrollToAbsoluteBottom()
         }
     }
@@ -452,6 +453,7 @@ fun ChatScreen(
                     hiddenSkillSuggestions = hiddenSkillSuggestions,
                     onApplySkillSuggestion = { arg0, arg1 -> viewModel?.applySkillSuggestion(arg0, arg1) },
                     onDismissSkillSuggestion = { arg0 -> viewModel?.dismissSkillSuggestion(arg0) },
+                    messageVariants = messageVariants, onSwitchMessageVariant = { viewModel?.switchMessageVariant(it) },
                     onViewSubagentLanes = { showBranches = true },
                     subagentBranches = branches,
                     onOpenSubagentBranch = { arg0 -> viewModel?.openSubagentResult(arg0) },
@@ -528,16 +530,14 @@ fun ChatScreen(
     }
 
     if (showBranches) {
-        BranchBrowserSheet(
-            branches = branches,
-            running = running,
+        ConversationBranchGraphSheet(
+            nodes = branchTree, running = running,
             onDismiss = { showBranches = false },
-            onSwitch = { branch ->
-                viewModel?.switchBranch(branch)
-                showBranches = false
-            },
-            // 成果抽屉叠在分支列表之上，关闭后自然回到列表，再关闭即回主会话
-            onOpenSubagent = { arg0 -> viewModel?.openSubagentResult(arg0) },
+            onSwitch = { lane -> viewModel?.switchBranch(lane); showBranches = false },
+            onCreateChild = { parent, name -> viewModel?.createChildBranch(parent, name) },
+            onRename = { lane, name -> viewModel?.renameBranch(lane, name) },
+            onDelete = { lane -> viewModel?.deleteBranch(lane) },
+            onFork = { lane, title -> viewModel?.forkToNewSession(lane, title) },
         )
     }
 

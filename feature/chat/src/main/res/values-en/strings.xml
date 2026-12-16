@@ -322,6 +322,23 @@
     <string name="chat_branch_name_placeholder">e.g. Try another approach</string>
     <string name="chat_create_and_switch">Create &amp; switch</string>
     <string name="chat_branch_default_name">New branch</string>
+    <!-- Branch graph canvas -->
+    <string name="chat_branch_graph_title">Branch tree</string>
+    <string name="chat_branch_graph_description">Nodes are manually created branches (root = current conversation). Regenerated answers and edited messages are message candidates and do not appear here.</string>
+    <string name="chat_branch_graph_hint_fit">Double-tap blank · Fit</string>
+    <string name="chat_branch_graph_hint_switch">Double-tap branch · Switch</string>
+    <string name="chat_branch_graph_hint_menu">Long-press branch · Menu</string>
+    <string name="chat_branch_graph_hint_pan">Drag to pan · Pinch to zoom</string>
+    <string name="chat_branch_node_stats">%1$d messages · %2$d tool calls</string>
+    <string name="chat_branch_locate_current">Locate current</string>
+    <string name="chat_branch_enter">Open branch</string>
+    <string name="chat_branch_rename">Rename</string>
+    <string name="chat_branch_new_child">New child branch</string>
+    <string name="chat_branch_to_session">Convert to new chat</string>
+    <string name="chat_branch_to_session_desc">Copies this branch\'s current context into a new chat shown in the sidebar. The original branch stays unchanged.</string>
+    <string name="chat_branch_to_session_confirm">Create &amp; open</string>
+    <string name="chat_branch_delete">Delete branch</string>
+    <string name="chat_branch_delete_desc">Delete "%1$s"? Child branches will be reparented; message history is kept.</string>
     <!-- Tool retry -->
     <string name="chat_retry_from_tool">Retry from this tool</string>
     <string name="chat_regenerate">Regenerate</string>

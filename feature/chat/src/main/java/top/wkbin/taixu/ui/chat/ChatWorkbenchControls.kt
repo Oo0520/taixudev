@@ -93,7 +93,7 @@ internal fun ChatWorkbenchSheetBody(
                 stringResource(R.string.chat_reasoning_action), closeThen(onOpenReasoning)))
         }
         if (ChatTopToolbarAction.BRANCHES !in pinned) {
-            add(WorkbenchAction(RuntimeIconName.GitBranch, stringResource(R.string.chat_branches_title),
+            add(WorkbenchAction(RuntimeIconName.ChatBranch, stringResource(R.string.chat_branches_title),
                 branch?.name ?: stringResource(R.string.chat_main_line), closeThen(onOpenBranches)))
         }
         if (ChatTopToolbarAction.RUNTIME !in pinned) {
@@ -287,7 +287,7 @@ internal fun ChatWorkbenchControls(
                 stringResource(if (runMode == RunMode.PLAN) R.string.chat_run_mode_plan else R.string.chat_run_mode_build), onRunMode))
         }
         if (!hideBranches) {
-            add(WorkbenchAction(RuntimeIconName.GitBranch, stringResource(R.string.chat_branches_title),
+            add(WorkbenchAction(RuntimeIconName.ChatBranch, stringResource(R.string.chat_branches_title),
                 branch?.name ?: stringResource(R.string.chat_main_line), onBranches))
         }
         if (!hideRuntime) {

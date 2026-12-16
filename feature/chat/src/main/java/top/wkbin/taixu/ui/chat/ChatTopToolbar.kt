@@ -91,7 +91,7 @@ internal fun rememberChatTopToolbarEntries(
             ChatTopToolbarAction.RUN_MODE ->
                 ChatTopToolbarEntry(action, runModeIcon(runMode), runModeLabel, onOpenRunModes)
             ChatTopToolbarAction.BRANCHES ->
-                ChatTopToolbarEntry(action, RuntimeIconName.GitBranch, branchesLabel, onOpenBranches)
+                ChatTopToolbarEntry(action, RuntimeIconName.ChatBranch, branchesLabel, onOpenBranches)
             ChatTopToolbarAction.RUNTIME ->
                 ChatTopToolbarEntry(action, RuntimeIconName.Logs, runtimeLabel, onOpenRuntime)
             ChatTopToolbarAction.TOOLCHAIN ->

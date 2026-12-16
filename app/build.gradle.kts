@@ -25,7 +25,7 @@ plugins {
 extensions.configure<ApplicationExtension> {
     namespace = "top.wkbin.taixu"
     resourcePrefix = "taixu_"
-    ndkVersion = "30.0.15729638"
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = if (taiXuDevBuild) "top.wkbin.taixu.dev" else "top.wkbin.taixu"

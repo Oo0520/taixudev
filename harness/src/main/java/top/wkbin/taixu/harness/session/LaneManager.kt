@@ -95,10 +95,8 @@ class LaneManager(
                 .ifBlank { "子智能体" }
             val displayName = when (kind) {
                 ConversationBranchKind.MAIN -> "主线"
-                ConversationBranchKind.BRANCH -> namedLane?.name.orEmpty()
-                    .removePrefix(BRANCH_PREFIX)
-                    .substringAfter(':', "分支 ${index + 1}")
-                    .replace('-', ' ')
+                ConversationBranchKind.BRANCH -> namedLane?.let { ConversationBranchTreeService.laneDisplayName(it) }
+                    ?: "分支"
                 ConversationBranchKind.SUBAGENT -> {
                     val taskName = anchor?.second?.text?.let(::subagentTaskTitle)
                     if (taskName.isNullOrBlank()) roleName else "$taskName · $roleName"
@@ -126,11 +124,19 @@ class LaneManager(
         }.sortedWith(compareByDescending<ConversationBranch> { it.isCurrent }.thenByDescending { it.updatedAt })
     }
 
-    suspend fun createConversationBranch(sessionId: String, displayName: String, atEntryId: String): HarnessLaneEntity {
-        val slug = displayName.trim().replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-', '_').take(48)
-            .ifBlank { "branch" }
-        val laneName = "$BRANCH_PREFIX${java.util.UUID.randomUUID().toString().take(8)}:$slug"
-        return create(sessionId, laneName, atEntryId)
+    suspend fun createConversationBranch(
+        sessionId: String,
+        displayName: String,
+        atEntryId: String,
+        parentName: String = SessionTreeStore.MAIN_LANE,
+    ): HarnessLaneEntity {
+        val trimmed = displayName.trim().take(48).ifBlank { "新分支" }
+        val laneName = "$BRANCH_PREFIX${java.util.UUID.randomUUID().toString().take(8)}"
+        require(repository.findLane(sessionId, laneName) == null) { "Lane already exists: $laneName" }
+        val lane = create(sessionId, laneName, atEntryId)
+        repository.setLaneDisplayName(sessionId, laneName, trimmed)
+        repository.setLaneParentName(sessionId, laneName, parentName.ifBlank { SessionTreeStore.MAIN_LANE })
+        return repository.findLane(sessionId, laneName) ?: lane.copy(displayName = trimmed, parentName = parentName)
     }
 
     suspend fun navigate(sessionId: String, name: String, targetEntryId: String?) {

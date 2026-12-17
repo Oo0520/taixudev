@@ -41,6 +41,8 @@ import top.wkbin.taixu.harness.mcp.McpManager
 import top.wkbin.taixu.harness.session.ConversationBranch
 import top.wkbin.taixu.harness.session.ConversationBranchKind
 import top.wkbin.taixu.harness.session.LaneManager
+import top.wkbin.taixu.harness.session.MessageVariantService
+import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 import top.wkbin.taixu.runtime.WorkspaceManager
 import top.wkbin.taixu.core.tools.AgentModelDiscovery
 import top.wkbin.taixu.core.tools.AgentProviderCatalog
@@ -148,6 +150,7 @@ class ChatViewModel(
     private val sessionModelSwitcher: SessionModelSwitcher,
     private val quickPhraseRepository: QuickPhraseRepository,
     private val laneManager: LaneManager,
+    private val messageVariantService: MessageVariantService,
     private val operationCoordinator: OperationCoordinator,
     private val eventBus: HarnessEventBus,
     private val proactiveWorkflowAdvisor: ProactiveWorkflowAdvisor,
@@ -873,6 +876,11 @@ class ChatViewModel(
         matchedSkills + matchedMcps
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val messageVariantController by lazy {
+        MessageVariantController(viewModelScope, harnessLoop, messageVariantService) { _notice.value = it }
+    }
+    val messageVariants: StateFlow<Map<String, MessageVariantSwitcher>> get() = messageVariantController.messageVariants
+
     private val _initializing = MutableStateFlow(true); val initializing: StateFlow<Boolean> = _initializing.asStateFlow()
 
     init {
@@ -893,6 +901,7 @@ class ChatViewModel(
     }
 
     fun onInputChanged(value: String, sessionId: String = composerDrafts.snapshot().sessionId) = composerDrafts.setText(value, sessionId)
+    fun switchMessageVariant(rootId: String) = messageVariantController.switchVariant(rootId)
 
     fun applySlashCommand(command: SlashCommandItem) {
         if (command.command == "/clear") clearIntoNewSession()

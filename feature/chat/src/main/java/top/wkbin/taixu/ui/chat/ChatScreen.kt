@@ -103,6 +103,7 @@ fun ChatScreen(
     viewModel?.let { QueuedPromptEditDialog(it.queuedPromptEditor) }
     val messages by viewModel?.messages?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val running by viewModel?.running?.collectAsStateWithLifecycle() ?: previewStateOf(false)
+    val messageVariants by viewModel?.messageVariants?.collectAsStateWithLifecycle() ?: previewStateOf(emptyMap())
     val error by viewModel?.error?.collectAsStateWithLifecycle() ?: previewStateOf(null)
     val input by viewModel?.input?.collectAsStateWithLifecycle() ?: previewStateOf("")
     val pendingAttachments by viewModel?.pendingAttachments?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
@@ -380,6 +381,8 @@ fun ChatScreen(
                     onboardingPrivilege = onboardingPrivilege,
                     modifier = paneModifier,
                     messages = messages,
+                    messageVariants = messageVariants,
+                    onSwitchMessageVariant = { viewModel?.switchMessageVariant(it) },
                     listState = listState,
                     running = running,
                     status = status,

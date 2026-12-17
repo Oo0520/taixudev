@@ -32,8 +32,9 @@ internal class MessageVariantController(
         harnessLoop.running,
     ) { sessionId, messages, running -> Triple(sessionId, messages, running) }
         .distinctUntilChanged()
-        .mapLatest { (sessionId, messages, _) ->
-            if (sessionId.isBlank() || messages.isEmpty()) emptyMap()
+        .mapLatest { (sessionId, messages, running) ->
+            // 生成期间不做候选投影：避免每个流式 token 触发全表查库，也避免切换器闪烁。
+            if (running || sessionId.isBlank() || messages.isEmpty()) emptyMap()
             else try {
                 service.switchers(sessionId, messages)
             } catch (c: kotlinx.coroutines.CancellationException) {

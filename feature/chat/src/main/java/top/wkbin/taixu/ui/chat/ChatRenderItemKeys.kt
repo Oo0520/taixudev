@@ -26,6 +26,10 @@ internal fun renderItemKey(
         val switcher = variants[item.messageId]
         if (switcher != null) "variant_reasoning_${canonicalAnchor(switcher.slotId, variants)}" else item.stableKey
     }
+    is ToolStepsItem -> {
+        val switcher = item.steps.firstNotNullOfOrNull { step -> step.stepId?.let(variants::get) }
+        if (switcher != null) "variant_steps_${canonicalAnchor(switcher.slotId, variants)}" else item.stableKey
+    }
     else -> item.stableKey
 }
 

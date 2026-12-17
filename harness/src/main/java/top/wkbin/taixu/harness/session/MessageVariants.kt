@@ -2,6 +2,7 @@ package top.wkbin.taixu.harness.session
 
 import kotlinx.coroutines.flow.first
 import top.wkbin.taixu.core.database.HarnessEntryHeader
+import top.wkbin.taixu.core.database.HarnessLaneEntity
 import top.wkbin.taixu.core.database.HarnessRuntimeRepository
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.HarnessMessage
@@ -22,6 +23,7 @@ data class MessageVariantSwitcher(
 /** 纯结构投影：只处理当前主 lane 的消息候选，排除其他 lane / 子智能体专属子树。 */
 internal object MessageVariantProjection {
     private val ANSWER_ROOT_TYPES = setOf("assistant", "tool_call")
+    private val MESSAGE_ROOT_TYPES = setOf("user", "assistant", "tool_call")
 
     fun switchers(
         headers: List<HarnessEntryHeader>,
@@ -126,13 +128,67 @@ internal object MessageVariantProjection {
         while (stack.isNotEmpty()) {
             val node = stack.removeLast()
             if (!visited.add(node.id) || node.id in excludedEntryIds) continue
-            if (node.entryType == "message") {
+            if (node.entryType == "message" && node.customType in MESSAGE_ROOT_TYPES) {
                 out += node
             } else {
                 children[node.id].orEmpty().forEach { if (it.id !in excludedEntryIds) stack.addLast(it) }
             }
         }
         return out.sortedBy { it.sequence }
+    }
+
+    /**
+     * 排除非 main lane 的独占尾段；保留 main 路径、合法候选根和分叉父节点，
+     * 避免用当前单条 mainPath 反推而误伤编辑前的用户候选/旧回答根。
+     */
+    fun foreignLaneEntryIds(
+        headers: List<HarnessEntryHeader>,
+        lanes: List<HarnessLaneEntity>,
+    ): Set<String> {
+        val nonMainLeaves = lanes.filter { it.name != SessionTreeStore.MAIN_LANE }.mapNotNull { it.leafId }
+        if (nonMainLeaves.isEmpty() || headers.isEmpty()) return emptySet()
+        val byId = headers.associateBy { it.id }
+        val children = HashMap<String?, MutableList<HarnessEntryHeader>>()
+        headers.forEach { children.getOrPut(it.parentId) { ArrayList() } += it }
+        val mainLeaf = lanes.firstOrNull { it.name == SessionTreeStore.MAIN_LANE }?.leafId
+        val protected = ancestorPath(mainLeaf, byId).toMutableSet()
+        val mainPath = protected.toSet()
+        val userHeaders = headers.filter { it.entryType == "message" && it.customType == "user" }
+        userHeaders.groupBy { it.parentId }.values.forEach { group ->
+            if (group.size >= 2 && group.any { it.id in mainPath || it.parentId in protected }) {
+                group.forEach { protected += it.id }
+            }
+        }
+        userHeaders.filter { it.id in protected }.forEach { anchor ->
+            val roots = messageRootsUnder(anchor, children, emptySet())
+                .filter { it.customType in ANSWER_ROOT_TYPES }.distinctBy { it.id }
+            roots.forEach { protected += it.id }
+        }
+        val lanePaths = nonMainLeaves.map { ancestorPath(it, byId) }
+        val usage = HashMap<String, Int>()
+        lanePaths.forEach { path -> path.forEach { usage[it] = (usage[it] ?: 0) + 1 } }
+        val excluded = HashSet<String>()
+        lanePaths.forEach { path ->
+            val pathSet = path.toHashSet()
+            for (id in path) {
+                if (id in protected || usage[id]!! > 1) break
+                if (children[id].orEmpty().any { it.id !in pathSet }) break
+                excluded += id
+            }
+        }
+        return excluded
+    }
+
+    private fun ancestorPath(start: String?, byId: Map<String, HarnessEntryHeader>): List<String> {
+        if (start == null) return emptyList()
+        val out = ArrayList<String>()
+        val seen = HashSet<String>()
+        var cursor: String? = start
+        while (cursor != null && seen.add(cursor)) {
+            out += cursor
+            cursor = byId[cursor]?.parentId
+        }
+        return out
     }
 
     /** 目标候选子树中 sequence 最大的非隔离叶子；带环路保护，不进入其他 lane / 子智能体子树。 */
@@ -174,7 +230,6 @@ internal object MessageVariantProjection {
 /** 消息变体读取与切换（重新生成回答 / 编辑用户消息）。 */
 class MessageVariantService(
     private val repository: HarnessRuntimeRepository,
-    private val treeStore: SessionTreeStore,
 ) {
     suspend fun switchers(sessionId: String, messages: List<HarnessMessage>): Map<String, MessageVariantSwitcher> {
         if (sessionId.isBlank() || messages.isEmpty()) return emptyMap()
@@ -194,26 +249,5 @@ class MessageVariantService(
     private suspend fun foreignLaneEntryIds(
         sessionId: String,
         headers: List<HarnessEntryHeader>,
-    ): Set<String> {
-        val lanes = repository.observeLanes(sessionId).first()
-        if (lanes.isEmpty()) return emptySet()
-        val byId = headers.associateBy { it.id }
-        val mainPath = HashSet<String>()
-        var cursor = lanes.firstOrNull { it.name == SessionTreeStore.MAIN_LANE }?.leafId
-        var guard = 0
-        while (cursor != null && guard++ <= headers.size) {
-            if (!mainPath.add(cursor)) break
-            cursor = byId[cursor]?.parentId
-        }
-        val excluded = HashSet<String>()
-        lanes.filter { it.name != SessionTreeStore.MAIN_LANE }.forEach { lane ->
-            var node = lane.leafId
-            var steps = 0
-            while (node != null && node !in mainPath && steps++ <= headers.size) {
-                if (!excluded.add(node)) break
-                node = byId[node]?.parentId
-            }
-        }
-        return excluded
-    }
+    ): Set<String> = MessageVariantProjection.foreignLaneEntryIds(headers, repository.observeLanes(sessionId).first())
 }

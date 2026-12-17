@@ -661,7 +661,7 @@ class HarnessLoop(
     /** Moves the main conversation cursor to an existing immutable-tree leaf. */
     override suspend fun activateMessageVariant(leafId: String, targetSessionId: String?): Boolean {
         val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value
-        return activateMessageVariantLeaf(sessId, leafId, ::isSessionBusy, { s, l -> messageStore.moveTo(s, l) }, { s -> messageProjector.replaceAll(s, messageProjector.loadHistory(s)) })
+        return activateMessageVariantLeaf(sessId, leafId, { s -> isSessionBusy(s) || messageStore.isLaneBusy(s) }, { s, l -> messageStore.moveTo(s, l) }, { s -> messageProjector.replaceAll(s, messageProjector.loadHistory(s)) })
     }
 
     override suspend fun activateBranch(leafId: String?, targetSessionId: String?): Boolean {

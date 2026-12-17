@@ -42,7 +42,6 @@ import top.wkbin.taixu.harness.session.ConversationBranch
 import top.wkbin.taixu.harness.session.ConversationBranchKind
 import top.wkbin.taixu.harness.session.LaneManager
 import top.wkbin.taixu.harness.session.MessageVariantService
-import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 import top.wkbin.taixu.runtime.WorkspaceManager
 import top.wkbin.taixu.core.tools.AgentModelDiscovery
 import top.wkbin.taixu.core.tools.AgentProviderCatalog
@@ -876,11 +875,6 @@ class ChatViewModel(
         matchedSkills + matchedMcps
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val messageVariantController by lazy {
-        MessageVariantController(viewModelScope, harnessLoop, messageVariantService) { _notice.value = it }
-    }
-    val messageVariants: StateFlow<Map<String, MessageVariantSwitcher>> get() = messageVariantController.messageVariants
-
     private val _initializing = MutableStateFlow(true); val initializing: StateFlow<Boolean> = _initializing.asStateFlow()
 
     init {
@@ -891,17 +885,10 @@ class ChatViewModel(
             catch (failure: Exception) { _notice.value = failure.message ?: context.getString(R.string.chat_session_restore_failed) }
             finally { _initializing.value = false }
         }
-        viewModelScope.launch { // 自动标题：开关/提示词/模型档案均可配（生成器内部去重）
-            harnessLoop.running.collect { isRunning ->
-                if (isRunning || !settingsDataStore.autoTitleEnabled.first()) return@collect
-                titleGenerator.maybeGenerate(harnessLoop.currentSessionId.value, harnessLoop.messages.value,
-                    promptOverride = settingsDataStore.autoTitlePrompt.first(), modelIdOverride = settingsDataStore.autoTitleModelId.first().ifBlank { null })
-            }
-        }
+        viewModelScope.launchAutoTitle(harnessLoop, settingsDataStore, titleGenerator)
     }
 
     fun onInputChanged(value: String, sessionId: String = composerDrafts.snapshot().sessionId) = composerDrafts.setText(value, sessionId)
-    fun switchMessageVariant(rootId: String) = messageVariantController.switchVariant(rootId)
 
     fun applySlashCommand(command: SlashCommandItem) {
         if (command.command == "/clear") clearIntoNewSession()
@@ -1078,7 +1065,7 @@ class ChatViewModel(
         }
     }
 
-    private val messageActions by lazy { ChatMessageActions(harnessLoop, viewModelScope) }
+    internal val messageActions by lazy { ChatMessageActions(harnessLoop, viewModelScope, messageVariantService) { _notice.value = context.getString(it) } }
     fun regenerateLast(sessionId: String = currentSessionId.value, expectedAssistantId: String? = null) = messageActions.regenerate(sessionId, expectedAssistantId)
     fun retryToolCall(toolCallId: String, sessionId: String = currentSessionId.value) = messageActions.retryTool(sessionId, toolCallId)
 

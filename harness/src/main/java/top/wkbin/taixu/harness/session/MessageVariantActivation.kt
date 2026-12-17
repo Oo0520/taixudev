@@ -4,7 +4,7 @@ package top.wkbin.taixu.harness.session
 internal suspend fun activateMessageVariantLeaf(
     sessionId: String,
     leafId: String,
-    isBusy: (String) -> Boolean,
+    isBusy: suspend (String) -> Boolean,
     moveTo: suspend (String, String) -> Unit,
     reload: suspend (String) -> Unit,
 ): Boolean {

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import top.wkbin.taixu.core.database.HarnessEntryHeader
+import top.wkbin.taixu.core.database.HarnessLaneEntity
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.HarnessTool
 import top.wkbin.taixu.harness.ToolCall
@@ -25,6 +26,13 @@ class MessageVariantProjectionTest {
         createdAt = seq,
         entryType = entryType,
         customType = custom,
+    )
+
+    private fun lane(name: String, leafId: String?) = HarnessLaneEntity(
+        sessionId = "s",
+        name = name,
+        leafId = leafId,
+        updatedAt = 0L,
     )
 
     @Test
@@ -160,5 +168,81 @@ class MessageVariantProjectionTest {
         val switcher = MessageVariantProjection.switchers(headers, messages)["a1"]!!
         assertEquals(2, switcher.count)
         assertEquals("a2", switcher.nextRootId)
+    }
+    @Test
+    fun `subagent under previous answer does not hide answer variant after switching`() {
+        val headers = listOf(
+            header(1, "u1", null, "message", "user"),
+            header(2, "a1", "u1", "message", "assistant"),
+            header(3, "sub_u1", "a1", "message", "user"),
+            header(4, "sub_a1", "sub_u1", "message", "assistant"),
+            header(5, "a2", "u1", "message", "assistant"),
+        )
+        val lanes = listOf(lane(SessionTreeStore.MAIN_LANE, "a2"), lane("subagent:1", "sub_a1"))
+        val excluded = MessageVariantProjection.foreignLaneEntryIds(headers, lanes)
+        assertEquals(setOf("sub_u1", "sub_a1"), excluded)
+        val messages = listOf(UserMessage("u1", 1, "hi"), AssistantText("a2", 5, "second"))
+        val switcher = MessageVariantProjection.switchers(headers, messages, excluded)["a2"]!!
+        assertEquals(2, switcher.count)
+        assertEquals("a1", switcher.prevRootId)
+        assertEquals("a1", MessageVariantProjection.latestLeaf("a1", headers, excluded))
+        assertEquals("a2", MessageVariantProjection.latestLeaf("a2", headers, excluded))
+        assertNull(MessageVariantProjection.latestLeaf("sub_a1", headers, excluded))
+    }
+
+    @Test
+    fun `subagent under old edited user does not hide user variant`() {
+        val headers = listOf(
+            header(1, "u0", null, "message", "user"),
+            header(2, "a0", "u0", "message", "assistant"),
+            header(3, "u1", "a0", "message", "user"),
+            header(4, "a1", "u1", "message", "assistant"),
+            header(5, "sub_u1", "a1", "message", "user"),
+            header(6, "sub_a1", "sub_u1", "message", "assistant"),
+            header(7, "u1_new", "a0", "message", "user"),
+        )
+        val lanes = listOf(lane(SessionTreeStore.MAIN_LANE, "u1_new"), lane("subagent:1", "sub_a1"))
+        val excluded = MessageVariantProjection.foreignLaneEntryIds(headers, lanes)
+        assertEquals(setOf("sub_u1", "sub_a1"), excluded)
+        val messages = listOf(UserMessage("u1_new", 7, "edited"))
+        val switcher = MessageVariantProjection.switchers(headers, messages, excluded)["u1_new"]!!
+        assertEquals(2, switcher.count)
+        assertEquals("u1", switcher.prevRootId)
+        assertEquals("a1", MessageVariantProjection.latestLeaf("u1", headers, excluded))
+        assertNull(MessageVariantProjection.latestLeaf("sub_a1", headers, excluded))
+    }
+
+    @Test
+    fun `fork parent with mainline sibling child is preserved`() {
+        val headers = listOf(
+            header(1, "u1", null, "message", "user"),
+            header(2, "a1", "u1", "message", "assistant"),
+            header(3, "call", "a1", "message", "tool_call"),
+            header(4, "result", "call", "message", "tool_result"),
+            header(5, "sub_u1", "call", "message", "user"),
+            header(6, "sub_a1", "sub_u1", "message", "assistant"),
+        )
+        val lanes = listOf(lane(SessionTreeStore.MAIN_LANE, "result"), lane("subagent:1", "sub_a1"))
+        val excluded = MessageVariantProjection.foreignLaneEntryIds(headers, lanes)
+        assertEquals(setOf("sub_u1", "sub_a1"), excluded)
+        assertEquals("result", MessageVariantProjection.latestLeaf("call", headers, excluded))
+    }
+
+    @Test
+    fun `control events are traversed to answer roots`() {
+        val headers = listOf(
+            header(1, "u1", null, "message", "user"),
+            header(2, "ev1", "u1", "message", "capability_event"),
+            header(3, "ev2", "ev1", "message", "model_switch"),
+            header(4, "ev3", "ev2", "message", "skill_suggestion"),
+            header(5, "ev4", "ev3", "message", "turn_changes"),
+            header(6, "a1", "ev4", "message", "assistant"),
+            header(7, "a2", "u1", "message", "assistant"),
+        )
+        val messages = listOf(UserMessage("u1", 1, "hi"), AssistantText("a2", 7, "second"))
+        val switcher = MessageVariantProjection.switchers(headers, messages)["a2"]!!
+        assertEquals(2, switcher.count)
+        assertEquals("a1", switcher.prevRootId)
+        assertEquals("a1", MessageVariantProjection.latestLeaf("a1", headers))
     }
 }

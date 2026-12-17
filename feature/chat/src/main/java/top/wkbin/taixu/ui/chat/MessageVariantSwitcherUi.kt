@@ -8,11 +8,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
@@ -36,7 +37,7 @@ internal fun MessageVariantSwitcherRow(
             chevron = RuntimeIconName.ChevronRight,
             mirrored = true,
             enabled = switcher.prevRootId != null,
-            contentDescription = "上一个候选",
+            contentDescription = stringResource(R.string.chat_variant_prev),
             onClick = { switcher.prevRootId?.let(onSwitch) },
         )
         Text(
@@ -52,7 +53,7 @@ internal fun MessageVariantSwitcherRow(
             chevron = RuntimeIconName.ChevronRight,
             mirrored = false,
             enabled = switcher.nextRootId != null,
-            contentDescription = "下一个候选",
+            contentDescription = stringResource(R.string.chat_variant_next),
             onClick = { switcher.nextRootId?.let(onSwitch) },
         )
     }
@@ -69,7 +70,7 @@ private fun VariantArrow(
     val tint = RuntimeTheme.colorScheme.onSurfaceVariant
     RuntimeIconButton(
         onClick = onClick,
-        modifier = Modifier.size(28.dp),
+        modifier = Modifier.size(48.dp),
         enabled = enabled,
         contentDescription = contentDescription,
     ) {

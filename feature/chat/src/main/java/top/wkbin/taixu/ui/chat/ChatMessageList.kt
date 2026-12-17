@@ -182,7 +182,8 @@ internal fun ChatMessageList(
                 when (item) {
                     is ToolStepsItem -> ToolStepsCard(item, toolResults, messages, workspace, onOpenFile, running, status,
                         thinkingExpanded, onRetryTool, running && item.steps.first().stepRawIndex > lastInputIndex,
-                        liveThinkingMessageId.takeIf { thinkingLive }, thinkingAutoTranslate, onNavigateToSettings)
+                        liveThinkingMessageId.takeIf { thinkingLive }, thinkingAutoTranslate, onNavigateToSettings,
+                        item.steps.firstNotNullOfOrNull { it.stepId?.let(messageVariants::get) }, onSwitchMessageVariant)
                     is ChatRenderItem.CollapseButtonItem -> {
                         RoundCollapseButton(
                             item = item,
@@ -196,7 +197,8 @@ internal fun ChatMessageList(
                     }
                     is ChatRenderItem.ReasoningItem -> ReasoningRow(item, thinkingExpanded,
                         thinkingLive && item.messageId == liveThinkingMessageId, thinkingAutoTranslate,
-                        onNavigateToSettings)
+                        onNavigateToSettings, messageVariants[item.messageId], onSwitchMessageVariant,
+                        renderItems.none { it is ChatRenderItem.MessageItem && (it.message as? AssistantText)?.id == item.messageId })
                     is ChatRenderItem.MessageItem -> {
                         when (val message = item.message) {
                             is CapabilityEvent -> CapabilityEventCard(message)
@@ -245,7 +247,7 @@ internal fun ChatMessageList(
                                         result = toolResults[message.id],
                                         subagentBranches = subagentBranches,
                                         onOpenSubagent = onOpenSubagent,
-                                        onViewDetails = null,
+                                        onViewDetails = onViewSubagentLanes,
                                     )
                                 } else {
                                     Column {

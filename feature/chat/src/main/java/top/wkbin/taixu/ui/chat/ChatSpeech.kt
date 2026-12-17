@@ -19,7 +19,7 @@ import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.HarnessMessage
 import java.util.Locale
 
-internal data class ChatSpeechToggle(val enabled: Boolean, val onToggle: () -> Unit)
+internal data class ChatSpeechToggle(val enabled: Boolean, val onToggle: () -> Unit, val onStop: () -> Unit = {})
 
 /** Speech belongs to the visible chat; leaving it releases the engine and queued audio. */
 @Composable
@@ -76,10 +76,10 @@ internal fun rememberChatSpeech(
         // Keep newly completed replies until asynchronous engine initialization finishes.
         if (ready) gate.drain().forEach(engine::speak)
     }
-    return ChatSpeechToggle(enabled) {
+    return ChatSpeechToggle(enabled, onToggle = {
         if (enabled) engine.stop()
         scope.launch { preferences.setAutoReadReplies(!enabled) }
-    }
+    }, onStop = engine::stop)
 }
 
 private class SystemChatSpeech(

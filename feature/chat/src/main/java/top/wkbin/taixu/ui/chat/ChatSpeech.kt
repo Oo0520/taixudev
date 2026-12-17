@@ -8,6 +8,9 @@ import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -25,10 +28,16 @@ internal data class ChatSpeechToggle(
 internal val LocalMessageSpeech = staticCompositionLocalOf<MessageSpeechController?> { null }
 
 /** 单条助手消息的语音播报控制器，复用 ChatSpeech 的同一个 TTS 引擎。 */
-internal class MessageSpeechController(private val engine: SystemChatSpeech) {
+internal class MessageSpeechController(
+    private val engine: SystemChatSpeech,
+    private val ensureStarted: () -> Unit,
+) {
+    private data class Pending(val messageId: String, val text: String, val token: Int)
+
     var speakingMessageId by mutableStateOf<String?>(null)
         private set
-    private var pending: Pair<String, String>? = null
+    private var pending: Pending? = null
+    private var activeToken = 0
 
     fun toggle(messageId: String, text: String) {
         if (speakingMessageId == messageId) {
@@ -38,25 +47,38 @@ internal class MessageSpeechController(private val engine: SystemChatSpeech) {
         val body = text.trim()
         if (body.isEmpty()) return
         engine.stop()
+        activeToken++
+        val token = activeToken
+        pending = null
         speakingMessageId = messageId
-        if (!engine.speakManual(body, messageId)) pending = messageId to body
+        ensureStarted()
+        val started = engine.isReady && engine.speakManual(body, token)
+        if (!started && activeToken == token && speakingMessageId == messageId) {
+            pending = Pending(messageId, body, token)
+        }
     }
 
     fun onEngineReady() {
         val request = pending ?: return
         pending = null
-        if (speakingMessageId == request.first && !engine.speakManual(request.second, request.first)) {
-            clear()
-        }
+        if (activeToken != request.token || speakingMessageId != request.messageId) return
+        if (!engine.speakManual(request.text, request.token)) clear()
     }
 
-    fun onUtteranceEvent(utteranceId: String?, active: Boolean) {
+    fun onUtteranceEvent(utteranceId: String?, active: Boolean, done: Boolean) {
         if (active) return
-        val current = speakingMessageId ?: return
-        if (utteranceId == current || utteranceId?.startsWith("manual-$current-") == true) clear()
+        if (utteranceId == null) {
+            if (!done) clear()
+            return
+        }
+        if (speakingMessageId == null) return
+        if (!utteranceId.startsWith("manual-$activeToken-")) return
+        // 分片朗读仅在最后一个分片完成时结束；中断/错误则立即清理。
+        if (!done || utteranceId.endsWith("-last")) clear()
     }
 
     fun clear() {
+        activeToken++
         pending = null
         speakingMessageId = null
     }
@@ -64,6 +86,7 @@ internal class MessageSpeechController(private val engine: SystemChatSpeech) {
     fun stop() {
         pending = null
         speakingMessageId = null
+        activeToken++
         engine.stop()
     }
 }
@@ -86,6 +109,7 @@ internal fun rememberChatSpeech(
     val gate = remember { ChatSpeechGate() }
     val messageRef = remember { arrayOfNulls<MessageSpeechController>(1) }
     val fail = rememberUpdatedState {
+        ready = false
         messageRef[0]?.clear()
         Toast.makeText(context, R.string.chat_speech_unavailable, Toast.LENGTH_LONG).show()
         scope.launch { preferences.setAutoReadReplies(false) }
@@ -94,17 +118,39 @@ internal fun rememberChatSpeech(
         SystemChatSpeech(
             context = context,
             onSpeakingChanged = { speaking = it },
-            onUtteranceEvent = { id, active -> messageRef[0]?.onUtteranceEvent(id, active) },
+            onUtteranceEvent = { id, active, done -> messageRef[0]?.onUtteranceEvent(id, active, done) },
             onFailure = { fail.value() },
         )
     }
-    val messageSpeech = remember(engine) { MessageSpeechController(engine) }.also { messageRef[0] = it }
-    ChatVoiceBargeInEffect(ttsSpeaking = (enabled || messageSpeech.speakingMessageId != null) && speaking, onBargeIn = engine::stop)
-    DisposableEffect(engine) {
-        engine.start { ready = true }
-        onDispose { engine.close() }
+    val startEngine = {
+        if (!engine.isReady) engine.start { ready = true }
     }
+    val messageSpeech = remember(engine) { MessageSpeechController(engine, startEngine) }.also { messageRef[0] = it }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var active by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> active = true
+                Lifecycle.Event.ON_PAUSE -> active = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    ChatVoiceBargeInEffect(
+        ttsSpeaking = active && (enabled || messageSpeech.speakingMessageId != null) && speaking,
+        onBargeIn = { messageSpeech.stop() },
+    )
+    DisposableEffect(engine) { onDispose { engine.close() } }
     LaunchedEffect(ready) { if (ready) messageSpeech.onEngineReady() }
+    LaunchedEffect(enabled, ready) { if (enabled && !engine.isReady) startEngine() }
+    LaunchedEffect(enabled) {
+        if (!enabled && messageSpeech.speakingMessageId == null) engine.stop()
+    }
     LaunchedEffect(sessionId) {
         engine.stop()
         messageSpeech.clear()
@@ -127,7 +173,7 @@ internal fun rememberChatSpeech(
 internal class SystemChatSpeech(
     private val context: android.content.Context,
     private val onSpeakingChanged: (Boolean) -> Unit,
-    private val onUtteranceEvent: (String?, Boolean) -> Unit = { _, _ -> },
+    private val onUtteranceEvent: (String?, Boolean, Boolean) -> Unit = { _, _, _ -> },
     private val onFailure: () -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
@@ -135,13 +181,13 @@ internal class SystemChatSpeech(
     private var generation = 0
     private var failed = false
     private var ready = false
-    private var prefix = "chat-$generation"
+
+    val isReady: Boolean get() = ready && tts != null
 
     fun start(onReady: () -> Unit) {
         close()
         val current = ++generation
         failed = false
-        prefix = "chat-$current"
         try {
             tts = TextToSpeech(context) { status ->
                 handler.post {
@@ -159,32 +205,35 @@ internal class SystemChatSpeech(
                                     handler.post {
                                         if (current == generation) {
                                             onSpeakingChanged(true)
-                                            onUtteranceEvent(utteranceId, true)
+                                            onUtteranceEvent(utteranceId, true, false)
                                         }
                                     }
                                 }
+
                                 override fun onDone(utteranceId: String?) {
                                     handler.post {
                                         if (current == generation) {
                                             onSpeakingChanged(false)
-                                            onUtteranceEvent(utteranceId, false)
+                                            onUtteranceEvent(utteranceId, false, true)
                                         }
                                     }
                                 }
+
                                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
                                     handler.post {
                                         if (current == generation) {
                                             onSpeakingChanged(false)
-                                            onUtteranceEvent(utteranceId, false)
+                                            onUtteranceEvent(utteranceId, false, false)
                                         }
                                     }
                                 }
+
                                 @Deprecated("Required by platform")
                                 override fun onError(utteranceId: String?) {
                                     handler.post {
                                         if (current == generation) {
                                             onSpeakingChanged(false)
-                                            onUtteranceEvent(utteranceId, false)
+                                            onUtteranceEvent(utteranceId, false, false)
                                             fail()
                                         }
                                     }
@@ -204,22 +253,24 @@ internal class SystemChatSpeech(
     fun speak(text: String) {
         val engine = tts ?: return
         if (!ready) return
+        val utteranceBase = System.nanoTime()
         text.chunked(TextToSpeech.getMaxSpeechInputLength()).forEachIndexed { index, chunk ->
-            if (engine.speak(chunk, TextToSpeech.QUEUE_ADD, null, "chat-$generation-$index") == TextToSpeech.ERROR) {
+            if (engine.speak(chunk, TextToSpeech.QUEUE_ADD, null, "chat-$utteranceBase-$index") == TextToSpeech.ERROR) {
                 fail()
                 return
             }
         }
     }
 
-    fun speakManual(text: String, key: String): Boolean {
+    fun speakManual(text: String, token: Int): Boolean {
         val engine = tts ?: return false
         if (!ready) return false
         val chunks = text.chunked(TextToSpeech.getMaxSpeechInputLength())
         if (chunks.isEmpty()) return false
         chunks.forEachIndexed { index, chunk ->
             val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            if (engine.speak(chunk, mode, null, "manual-$key-$index") == TextToSpeech.ERROR) {
+            val suffix = if (index == chunks.lastIndex) "-last" else ""
+            if (engine.speak(chunk, mode, null, "manual-$token-$index$suffix") == TextToSpeech.ERROR) {
                 fail()
                 return false
             }
@@ -228,7 +279,6 @@ internal class SystemChatSpeech(
     }
 
     fun stop() {
-        onUtteranceEvent(null, false)
         onSpeakingChanged(false)
         tts?.stop()
     }

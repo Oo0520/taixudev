@@ -2,6 +2,7 @@ package top.wkbin.taixu.ui.chat
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -16,6 +17,7 @@ import top.wkbin.taixu.harness.session.InteractiveSessionControl
 import top.wkbin.taixu.harness.session.MessageVariantService
 
 /** 消息级多候选切换：只投影当前会话主线候选，切换串行化并校验会话未漂移。 */
+@OptIn(ExperimentalCoroutinesApi::class)
 internal class MessageVariantController(
     private val scope: CoroutineScope,
     private val harnessLoop: InteractiveSessionControl,

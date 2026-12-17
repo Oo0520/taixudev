@@ -71,7 +71,6 @@ import top.wkbin.taixu.harness.recovery.RecoveryManager
 import top.wkbin.taixu.harness.session.ApiContextAssembler
 import top.wkbin.taixu.harness.session.InteractiveSessionControl
 import top.wkbin.taixu.harness.session.LaneManager
-import top.wkbin.taixu.harness.session.MessageVariantService
 import top.wkbin.taixu.harness.session.SessionControl
 import top.wkbin.taixu.harness.session.SessionModelSwitcher
 import top.wkbin.taixu.harness.session.SessionTreeStore
@@ -430,7 +429,6 @@ val harnessModule = module {
     }
 
     single<LaneManager> { LaneManager(repository = get(), treeStore = get()) }
-    single { MessageVariantService(repository = get()) }
 
     single<SessionModelSwitcher> {
         SessionModelSwitcher(

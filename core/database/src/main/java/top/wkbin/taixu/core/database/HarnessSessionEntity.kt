@@ -33,8 +33,24 @@ data class HarnessSessionEntity(
     /** Pre-SSH history binds to the local distro on first use; portable imports require a new session. */
     @ColumnInfo(defaultValue = "'unbound'") val executionTargetJson: String? = null,
     /** 置顶时间戳（0 = 未置顶）；会话抽屉置顶分区排序键 */
+    /** 置顶时间戳（0 = 未置顶）；会话抽屉置顶分区排序键 */
     @ColumnInfo(defaultValue = "0") val pinnedAt: Long = 0,
+    /** 当前激活的会话分支 lane 名（main 或 branch:*）；main.leafId 始终承载活动分支游标。 */
+    @ColumnInfo(defaultValue = "main") val activeLaneName: String = "main",
+    /** activeLaneName 不是 main 时，主线分支（main）原游标寄存在此；回到主线时恢复。 */
+    val mainParkedLeafId: String? = null,
+    /** 独立分支会话的父会话 id；null = 根会话。 */
+    val parentSessionId: String? = null,
+    /** 分支克隆来源的消息 entry id（用于展示/追溯）。 */
+    val branchOriginEntryId: String? = null,
+    /** 旧会话内分支迁移来源 lane 名；用于幂等迁移与去重。 */
+    val branchSourceLane: String? = null,
+)
 
+/** 会话级分支游标：记录当前激活分支与主分支寄存叶。 */
+data class SessionBranchCursor(
+    val activeLaneName: String = "main",
+    val mainParkedLeafId: String? = null,
 )
 
 @Dao
@@ -72,6 +88,10 @@ interface HarnessSessionDao {
 
     @Query("UPDATE harness_sessions SET title = :title, updatedAt = :updatedAt WHERE id = :id")
     suspend fun rename(id: String, title: String, updatedAt: Long)
+
+    /** 会话分支切换：持久化活动分支名与主线寄存叶（不动 updatedAt，避免切换分支扰动会话排序）。 */
+    @Query("UPDATE harness_sessions SET activeLaneName = :activeLaneName, mainParkedLeafId = :mainParkedLeafId WHERE id = :id")
+    suspend fun setBranchCursor(id: String, activeLaneName: String, mainParkedLeafId: String?)
 
     @Query("UPDATE harness_sessions SET approvalMode = :approvalMode, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setApprovalMode(id: String, approvalMode: String, updatedAt: Long)

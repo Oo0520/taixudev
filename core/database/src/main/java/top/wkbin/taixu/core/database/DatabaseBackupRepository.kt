@@ -99,6 +99,31 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
             val leaf = row["leafId"]
             require(leaf == JsonNull || entries[leaf]?.get("sessionId") == row["sessionId"]) { "备份会话分支不完整" }
         }
+        records.tables["harness_sessions"].orEmpty().forEach { row ->
+            val parent = row["parentSessionId"]
+            require(parent == JsonNull || (parent in sessions && parent != row["id"])) { "备份会话父子关系不完整" }
+            val parked = row["mainParkedLeafId"]
+            require(parked == JsonNull || entries[parked]?.get("sessionId") == row["id"]) { "备份会话主线游标不完整" }
+            val origin = row["branchOriginEntryId"]
+            require(origin == JsonNull || origin in entries) { "备份分支起点不完整" }
+            val sourceLane = row["branchSourceLane"]
+            require(sourceLane == JsonNull || (sourceLane is JsonPrimitive && sourceLane.content.startsWith("branch:"))) {
+                "备份旧分支来源不合法"
+            }
+        }
+        val sessionRows = records.tables["harness_sessions"].orEmpty()
+        val parentById = sessionRows.associate { row ->
+            ((row["id"] as? JsonPrimitive)?.content.orEmpty()) to
+                ((row["parentSessionId"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
+        }
+        parentById.keys.forEach { id ->
+            val seen = HashSet<String>()
+            var cursor = parentById[id]
+            while (cursor != null) {
+                require(seen.add(cursor)) { "备份会话父子关系存在环" }
+                cursor = parentById[cursor]
+            }
+        }
         val groups = records.tables["model_groups"].orEmpty().mapTo(mutableSetOf()) { it["id"] }
         records.tables["model_group_members"].orEmpty().forEach { row ->
             require(row["groupId"] in groups) { "备份模型组成员关联不完整" }
